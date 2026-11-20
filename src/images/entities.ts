@@ -96,11 +96,45 @@ export function imageCandidates(items: Item[], max = 3, singleWords = true, head
     .map(([name]) => name);
 }
 
+/** A named thing a story can be pictured by: "Kerch Bridge", not the country it stands in. */
+const LANDMARK = /\b(bridges?|palaces?|cathedrals?|stadiums?|parliaments?|airports?|harbours?|harbors?|stations?|hospitals?|universit(?:y|ies)|museums?|towers?|buildings?)\b/i;
+
+/**
+ * Landmarks named in the headlines, most specific first. "Kerch bridge" counts even when the second word is not
+ * capitalised. A country name is not a landmark.
+ */
+export function landmarkNames(items: Item[], headline: string, max = 3): string[] {
+  const found: string[] = [];
+  const add = (name: string) => {
+    const tidy = name.replace(/\s+/g, " ").replace(/^(?:\p{Lu}[\p{L}'’.-]+['’]s\s+)+/u, "").trim();
+    if (tidy.length < 5 || !LANDMARK.test(tidy) || found.some((f) => f.toLowerCase() === tidy.toLowerCase())) return;
+    found.push(tidy);
+  };
+  const titles = [headline, ...items.slice(0, 6).map((i) => i.title)].filter(Boolean);
+  for (const title of titles) {
+    const words = title.split(/\s+/);
+    for (let i = 0; i < words.length; i++) {
+      const bare = words[i]!.replace(/[^\p{L}'’.-]/gu, "");
+      if (!bare || !LANDMARK.test(bare)) continue;
+      const name: string[] = [];
+      for (let j = i - 1; j >= 0 && name.length < 3; j--) {
+        const prev = words[j]!.replace(/[^\p{L}'’.-]/gu, "");
+        if (!/^\p{Lu}/u.test(prev)) break;
+        name.unshift(prev);
+      }
+      if (name.length) add(`${name.join(" ")} ${bare}`);
+    }
+  }
+  return found.sort((a, b) => b.split(" ").length - a.split(" ").length).slice(0, max);
+}
+
 /**
  * Names in a story's report titles that might be where it happened, most likely first (named in the headline, then
- * by the most reports). Whether each really is a place is decided by its Wikipedia description.
+ * by the most reports). A named bridge, stadium or building comes before the country around it. Whether each really
+ * is a place is decided by its Wikipedia description.
  */
 export function placeCandidates(items: Item[], headline: string, max = 3): string[] {
+  const landmarks = landmarkNames(items, headline, max);
   const counts = new Map<string, number>();
   const ok = (name: string) => name.length >= 3 && name.split(" ").length <= 4 && (BROAD_PLACES.has(name.toLowerCase()) || !GENERIC.has(name.toLowerCase()));
   for (const item of items) {
@@ -113,9 +147,10 @@ export function placeCandidates(items: Item[], headline: string, max = 3): strin
       if (!seen.has(run) && run.includes(" ") && ok(run)) counts.set(run, (counts.get(run) ?? 0) + 0.5);
     }
   }
-  const weight = (name: string, n: number) => n * (headline.includes(name) ? 3 : 1) / (BROAD_PLACES.has(name.toLowerCase()) ? 2 : 1);
-  return [...counts]
+  const weight = (name: string, n: number) => n * (headline.includes(name) ? 3 : 1) * (LANDMARK.test(name) ? 4 : 1) / (BROAD_PLACES.has(name.toLowerCase()) ? 2 : 1);
+  const rest = [...counts]
     .sort(([a, na], [b, nb]) => weight(b, nb) - weight(a, na))
-    .slice(0, max)
-    .map(([name]) => name);
+    .map(([name]) => name)
+    .filter((name) => !landmarks.some((l) => l.toLowerCase() === name.toLowerCase()));
+  return [...landmarks, ...rest].slice(0, max);
 }

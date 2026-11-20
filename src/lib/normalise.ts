@@ -9,6 +9,8 @@ export interface Item {
   url: string;
   /** Feed description. Always "" for sources with ai_input_allowed false: their text beyond the headline is never used. */
   summary: string;
+  /** Outlet photo caption, when the feed has one. Picture hints only: never sent to a model, and the picture file is not kept. */
+  caption?: string;
   published: Date;
   sections: Section[];
   /** Position (0 = first) in the outlet's top-stories feed, when it appears in one. */
@@ -62,6 +64,7 @@ export function normalise(feeds: FeedSnapshot[], sources: Map<string, Source>, n
       if (existing) {
         for (const s of sections) if (!existing.sections.includes(s)) existing.sections.push(s);
         if (top) existing.frontRank = Math.min(existing.frontRank ?? position, position);
+        if (!existing.caption && raw.caption) existing.caption = raw.caption;
         continue;
       }
       byKey.set(key, {
@@ -70,6 +73,7 @@ export function normalise(feeds: FeedSnapshot[], sources: Map<string, Source>, n
         title: cleanTitle(raw.title, source.name),
         url: key,
         summary: source.ai_input_allowed ? raw.summary : "",
+        ...(raw.caption ? { caption: raw.caption } : {}),
         published,
         sections: [...sections],
         ...(top ? { frontRank: position } : {}),

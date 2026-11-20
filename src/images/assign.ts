@@ -4,15 +4,15 @@ import type { SourceBlock } from "../ai/prompt.js";
 import { LOCAL_SECTIONS } from "../config/sources.js";
 import type { Story } from "../lib/stories.js";
 import { ImageCache } from "./cache.js";
-import { imageCandidates, placeCandidates } from "./entities.js";
+import { imageCandidates, landmarkNames, placeCandidates } from "./entities.js";
 import { homeGround, venueMentioned } from "./grounds.js";
-import { confirmedPerson, deceasedName, isDeathStory, MEDICAL, medicalFile, photoIdeas, SECTION_PHOTOS, standIns, topicFiles, topicPlaces, TOPICS } from "./ideas.js";
+import { confirmedPerson, deceasedName, isDeathStory, MEDICAL, medicalFile, photoIdeas, SECTION_PHOTOS, standIns, topicFiles, topicPlaces, TOPICS, violentDeath } from "./ideas.js";
 import { groundedQuery, isPersonName, otherPerson, searchPhotos, type SearchBudget } from "./search.js";
 import { reportsMark, verdict, vetPhotos, VET_MINUTES, VET_REQUESTS } from "./vet.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
 const COMMONS_SEARCHES_PER_EDITION = 300;
-const OPENVERSE_SEARCHES_PER_EDITION = 15;
+const OPENVERSE_SEARCHES_PER_EDITION = 60;
 /** Searching stops after this long; stories still without a search answer get one in the next edition. */
 const SEARCH_MINUTES = 6;
 /** Originals narrower than this look blurry even in a card. */
@@ -249,7 +249,7 @@ function takenAbroad(photo: Photo, story: Story): boolean {
  */
 export function shotElsewhere(photo: Photo, story: Story, place = BUILT.test(photo.subject)): boolean {
   const text = storyText(story);
-  // Things and animals look the same anywhere (rugby goalposts, a koala, oil pumpjacks); only places can be the wrong one.
+  // A building is the wrong one when the camera was somewhere else. An animal is the wrong one when the caption names a different species or a different island (checked below).
   if (place && photo.lat !== undefined && photo.lon !== undefined) {
     const region = regionOf(photo.lat, photo.lon);
     if (region === "abroad" && !aboutAbroad(story, text)) return true;
@@ -266,7 +266,35 @@ export function shotElsewhere(photo: Photo, story: Story, place = BUILT.test(pho
   // Captions name cities more often than countries: "Royal Perth Hospital" belongs on a New Zealand story only when it mentions Australia.
   if (story.section === "new-zealand" && mentions(caption, "Australia")) countries.push("Australia");
   if (story.section !== "new-zealand" && mentions(caption, "New Zealand")) countries.push("New Zealand");
-  return countries.some((c) => !mentions(text, c)) || otherState(caption, text);
+  if (countries.some((c) => !mentions(text, c)) || otherState(caption, text)) return true;
+  const told = [story.writeup?.summary?.headline, story.headline.title, text].filter(Boolean).join(" ");
+  return wrongAnimal(caption, told) || farIsland(caption, told);
+}
+
+/**
+ * A photo of one species on a story about another. An elephant seal is not Neil the seal.
+ * A humpback still suits a story that says whale: that photo is the hand-picked whale topic.
+ */
+const DIFFERENT_SPECIES: { photo: RegExp; story: RegExp }[] = [
+  { photo: /\belephant seals?\b/i, story: /\belephant\b/i },
+  { photo: /\bleopard seals?\b/i, story: /\bleopard\b/i },
+  { photo: /\bfur seals?\b/i, story: /\bfur seals?\b/i },
+  { photo: /\b(harbour|harbor) seals?\b/i, story: /\b(harbour|harbor) seals?\b/i },
+  { photo: /\b(weddell|crabeater|bearded|harp|hooded) seals?\b/i, story: /\b(weddell|crabeater|bearded|harp|hooded)\b/i },
+  { photo: /\b(great white|tiger|hammerhead|whale) sharks?\b/i, story: /\b(great white|tiger sharks?|hammerheads?|whale sharks?|sharks?)\b/i },
+];
+
+function wrongAnimal(caption: string, text: string): boolean {
+  return DIFFERENT_SPECIES.some((s) => s.photo.test(caption) && !s.story.test(text));
+}
+
+/** "Kerguelen Islands" on a Tasmanian story. The name before Island(s) has to be in the story. */
+function farIsland(caption: string, text: string): boolean {
+  const lower = text.toLowerCase();
+  for (const match of caption.matchAll(/\b(\p{Lu}[\p{L}'’.-]+)\s+Islands?\b/gu)) {
+    if (!lower.includes(match[1]!.toLowerCase())) return true;
+  }
+  return false;
 }
 
 export interface PhotoCounts {
@@ -308,8 +336,12 @@ function sameThing(subject: string): string {
  *    discuss ("Hawaiian pizza", "open pit gold mine");
  * 3. broad: a common thing that stands for the topic ("wild cat", "Wi-Fi router"), searched the same way, else a
  *    hand-picked photo for the topic (police, court, rugby…);
- * 4. a photograph of that section's place (Perth for Local WA, the Harbour Bridge for Local NSW, and so on);
- * 5. otherwise the section artwork, only when that file is missing.
+ * 4. a photograph of that section's place (Perth for Local WA, the Harbour Bridge for Local NSW, and so on).
+ *    An object that stands for the section (the Earth, a seismograph, a cinema, a koala, a data centre)
+ *    is used only when the story's own words name that object;
+ * 5. otherwise the section artwork.
+ * A relevant photo, once chosen, stays. Later editions do not search again and do not replace it when new reports
+ * arrive. Those reports update the writing. A section symbol is not a relevant photo, so it is not kept.
  * No two stories share a photo while another good one exists (owner, 10 Nov 2026: repeats must not mean weaker
  * pictures): each search keeps several results, and when a story's photo of its subject or place is taken, other
  * photos of that same subject or place are searched for before a weaker kind of picture is tried. Photos of
@@ -317,6 +349,7 @@ function sameThing(subject: string): string {
  * Stories about someone's death skip all of these: the person's own Wikipedia photo when it is surely them
  * (`confirmedPerson`), else a medical photo suited to the cause (ideas.ts `MEDICAL`).
  */
+/** The edition no longer calls this. Pictures are chosen in select.ts. shotElsewhere stays here because select.ts still uses it. */
 export async function assignPhotos(shown: Story[], cacheFile: string, now: Date, onFront: Story[] = []): Promise<{ photos: Map<string, Photo>; counts: PhotoCounts }> {
   // The front page's stories first, in reading order, so none of them repeats another's photo; then multi-source
   // stories, then by rank: they get the AI requests and search budget before single headlines.
@@ -328,7 +361,15 @@ export async function assignPhotos(shown: Story[], cacheFile: string, now: Date,
   const cache = await ImageCache.open(cacheFile, now);
   const legal = new Set(stories.filter((s) => isLegalRisk(s.items)).map((s) => s.id));
   const death = new Set(stories.filter(isDeathStory).map((s) => s.id));
-  const ideas = await photoIdeas(stories.filter((s) => !death.has(s.id)), legal, cache);
+  // A story that already has a photo of its subject is not asked what to search for again.
+  const kept = (story: Story) => {
+    const memory = cache.get<Remembered>(`chosen:${story.id}`);
+    const p = memory?.photo;
+    if (!p || (memory.tier !== "event" && memory.tier !== "object") || memory.death !== death.has(story.id) || notAPhotoFile(p.src)) return false;
+    const told = [story.headline.title, ...story.items.slice(0, 6).map((i) => `${i.title} ${i.summary}`)].join(" ");
+    return !otherPerson(p, told);
+  };
+  const ideas = await photoIdeas(stories.filter((s) => !death.has(s.id) && !kept(s)), legal, cache);
   await cache.save();
 
   const subjectsOf = new Map<string, string[]>();
@@ -392,7 +433,7 @@ export async function assignPhotos(shown: Story[], cacheFile: string, now: Date,
   // The same file comes back with different tracking parameters ("?utm_source=en.wikipedia.org" or commons).
   const fileOf = (p: Photo) => p.src.split("?")[0]!;
 
-  const pick = async (story: Story, floorOnly = false): Promise<void> => {
+  const pick = async (story: Story): Promise<void> => {
     // The best photo no other story uses yet; failing that, the best one even if shared.
     let fallback: [Photo, keyof PhotoCounts] | null = null;
     // A small original looks blurry in a card: only shown when nothing else is found.
@@ -479,29 +520,22 @@ export async function assignPhotos(shown: Story[], cacheFile: string, now: Date,
       if (photo && chosenTier !== "broad") cache.set(`chosen:${story.id}`, { photo: chosen, tier: chosenTier, death: death.has(story.id), rules: PICK_RULES } satisfies Remembered);
       return true;
     };
-    // A refused photo is replaced with a topic photo. Searching again is what put the wrong person back.
-    if (floorOnly) {
-      tier = "broad";
-      choose(fromLibrary(topicFiles(story)));
-      return;
-    }
     if (death.has(story.id)) {
       const person = people.get(deceasedOf.get(story.id) ?? "") ?? null;
       const own = person?.description && confirmedPerson(story, person.description, now) ? person : null;
-      if (own) choose(own);
-      else {
+      if (own) {
+        choose(own);
+        return;
+      }
+      if (!violentDeath(story)) {
         tier = "broad";
         choose(first([library.get(medicalFile(story)), library.get(MEDICAL.at(-1)!.file)]));
+        return;
       }
-      return;
+      // A shooting is not a stethoscope. The place named in the headlines is searched below.
     }
-    const idea = ideas.get(story.id);
-    const where = settingOf(story);
-    const localPlaces = where ? topicPlaces(story).map((p) => `${p} ${where}`) : [];
-    const searches = (idea?.searches ?? []).filter((q) => groundedQuery(q, told));
-    const theme = idea?.theme && groundedQuery(idea.theme, told) ? idea.theme : "";
-    const placedTheme = where && theme && PLACED_THEME.test(theme) && !theme.toLowerCase().includes(where.toLowerCase()) ? `${theme} ${where}` : "";
     const venue = place(venues.get(venueOf.get(story.id) ?? ""));
+    const idea = ideas.get(story.id);
     const subjectName = idea?.subject && !legal.has(story.id) && groundedQuery(idea.subject, told) ? idea.subject : "";
     const ideaPhoto = subjectName ? (isPersonName(subjectName) ? namedPortraits.get(subjectName) : named.get(subjectName)) : null;
     const subjectList = [
@@ -515,94 +549,38 @@ export async function assignPhotos(shown: Story[], cacheFile: string, now: Date,
     const townsLast = story.section === "science-tech" || story.section === "tech";
     const eventList = [...(story.section === "sport" ? [venue, ...subjectList] : [...subjectList, venue]), ...(townsLast ? [] : placeList)];
     let photo = first(eventList);
+    // Hints from the headlines, most specific first. Commons, then Openverse. The first match stops the search.
+    // A theme, a topic-shelf file, or a section symbol is not a match.
+    if (!photo) {
+      const headline = [story.writeup?.summary?.headline, story.headline.title].filter(Boolean).join(" ");
+      const hints = [...landmarkNames(story.items, headline), ...(placesOf.get(story.id) ?? [])];
+      const queries = [...new Set(hints)].filter((q) => groundedQuery(q, told)).slice(0, 4);
+      if (queries.length) photo = await firstSearch(queries);
+    }
     if (photo && !fits(photo) && !(photo.kind === "named" && isPersonName(photo.subject))) {
-      // Portrait or too small for the lead: the same subject in landscape; for a place, another place the reports name.
       const ofPlace = !subjectList.includes(photo);
       photo = (await wider(photo)) ?? (ofPlace ? eventList.slice(eventList.indexOf(photo) + 1).find((p): p is Photo => Boolean(p && fits(p) && fresh(p))) : undefined) ?? photo;
     }
-    if (!photo) photo = await alternative(["event"], 2);
-    // Allegation stories: a hand-picked topic photo (the parliament, a courthouse) before searched objects, which can
-    // come from the allegation itself and look like the scene (owner, 11 Nov 2026: a basketball court on a candidate
-    // dropped over remarks to a basketballer).
-    if (!photo && legal.has(story.id)) {
-      tier = "broad";
-      photo = (localPlaces.length ? await firstSearch(localPlaces, where!) : null) ?? fromLibrary(topicFiles(story));
-    }
-    if (!photo) {
-      tier = "object";
-      photo = await firstSearch(searches);
-    }
-    if (!photo && townsLast) {
-      tier = "event";
-      photo = first(placeList);
-    }
-    if (!photo) {
-      tier = "broad";
-      const local = [...localPlaces, ...(placedTheme ? [placedTheme] : [])];
-      photo = (local.length ? await firstSearch(local, where!) : null) ?? (theme ? await firstSearch([theme]) : null) ?? fromLibrary(topicFiles(story));
-    }
-    for (const [p] of [...taken]) if (!photo) photo = first(standIns(p.subject, p.src).map((f) => here(library.get(f))));
-    if (!photo) photo = await alternative(["object", "broad"], 4);
     if (!choose(photo) && story.independent >= 2) {
-      console.log(`No matched photo: ${story.id} "${story.headline.title}" (idea ${JSON.stringify(idea ?? null)}; places ${JSON.stringify(placesOf.get(story.id) ?? [])})`);
-      // Forget the model's suggestions once, so the next edition asks again (headlines may have changed since).
-      const retried = `idea-retried:${story.id}`;
-      if (idea && !cache.has(retried)) {
-        cache.delete(`idea:${story.id}`);
-        cache.set(retried, true);
-      }
+      console.log(`No matched photo: ${story.id} "${story.headline.title}" (places ${JSON.stringify(placesOf.get(story.id) ?? [])})`);
     }
   };
-  // A story keeps the photo it had (owner, 11 Nov 2026: pictures were changing on existing stories). Remembered photos
-  // are claimed before anything is chosen, so a story rising up the page can't take another's photo, unless the photo
-  // now fails a check, the story became (or stopped being) about a death, or it is the lead and needs a larger photo.
+  // A relevant photo stays (owner, 20 Nov 2026: the Kerch Bridge photo was thrown away and replaced with the Earth).
+  // It is claimed before anything is chosen, so a story rising up the page can't take it. It is not searched again,
+  // and a later caption check cannot replace it. A map, a photo of someone the story does not name, or a photo kept
+  // from when the story was (or was not) about a death, is dropped.
   const settled = new Set<string>();
   for (const story of stories) {
-    const memory = cache.get<Remembered>(`chosen:${story.id}`);
-    const p = memory?.photo;
-    if (!p || memory.rules !== PICK_RULES || memory.death !== death.has(story.id) || used.has(fileOf(p)) || notAPhotoFile(p.src) || p.width < MIN_SHARP_WIDTH) continue;
-    const told = [story.headline.title, ...story.items.slice(0, 6).map((i) => `${i.title} ${i.summary}`)].join(" ");
-    if ((story.id === leadId && p.large === undefined) || shotElsewhere(p, story) || otherPerson(p, told) || (memory.tier === "object" && takenAbroad(p, story)) || verdict(cache, story.id, p, reportsMark(story)) === false) continue;
-    photos.set(story.id, p);
-    used.add(fileOf(p));
-    chosenOf.set(story.id, { photo: p, tier: memory.tier, shared: false });
+    if (!kept(story) || used.has(fileOf(cache.get<Remembered>(`chosen:${story.id}`)!.photo))) continue;
+    const memory = cache.get<Remembered>(`chosen:${story.id}`)!;
+    photos.set(story.id, memory.photo);
+    used.add(fileOf(memory.photo));
+    chosenOf.set(story.id, { photo: memory.photo, tier: memory.tier, shared: false });
     cache.set(`chosen:${story.id}`, memory);
     settled.add(story.id);
   }
   for (const story of stories) if (!settled.has(story.id)) await pick(story);
 
-  // Every chosen photo is read against its story. A refusal is replaced with a topic photo, not another search.
-  // Death stories keep their medical or confirmed photo. A cached yes expires when the reports change.
-  const vetBudget = { requests: VET_REQUESTS, until: Date.now() + VET_MINUTES * 60_000 };
-  for (let round = 0; round < VET_ROUNDS; round++) {
-    const items = stories.filter((s) => !death.has(s.id) && chosenOf.has(s.id)).map((s) => {
-      const photo = chosenOf.get(s.id)!.photo;
-      return { story: s, photo, takenIn: photo.lat !== undefined && photo.lon !== undefined ? regionOf(photo.lat, photo.lon).replace("abroad", "outside Australia and New Zealand") : undefined };
-    });
-    counts.offPoint += await vetPhotos(items, cache, vetBudget);
-    const redo = items.filter((i) => verdict(cache, i.story.id, i.photo, reportsMark(i.story)) === false).map((i) => i.story);
-    if (!redo.length) break;
-    for (const s of redo) {
-      const file = fileOf(chosenOf.get(s.id)!.photo);
-      chosenOf.delete(s.id);
-      photos.delete(s.id);
-      cache.delete(`chosen:${s.id}`);
-      if (![...chosenOf.values()].some((c) => fileOf(c.photo) === file)) used.delete(file);
-    }
-    for (const s of redo) await pick(s, true);
-  }
-  // A story the closer photos missed still gets a real photograph of its section, not the drawing.
-  // These are hand-picked, so the caption check does not send them back to the drawing.
-  for (const story of stories) {
-    if (chosenOf.has(story.id)) continue;
-    const stand = SECTION_PHOTOS[story.section];
-    const photo = library.get(stand.file);
-    if (!photo || notAPhotoFile(photo.src)) continue;
-    const chosen = { ...photo, subject: stand.caption };
-    if (verdict(cache, story.id, chosen, reportsMark(story)) === false) continue;
-    photos.set(story.id, chosen);
-    chosenOf.set(story.id, { photo: chosen, tier: "broad", shared: false });
-  }
   for (const c of chosenOf.values()) {
     counts[c.tier]++;
     if (c.shared) counts.shared++;

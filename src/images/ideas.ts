@@ -84,7 +84,7 @@ export const TOPICS: { match: RegExp; file: string; caption: string; place?: str
   { match: /\bdrought\b/i, file: "Drought, Hughenden, Queensland, Australia 2014-08-09 11-19.jpg", caption: "drought near Hughenden, Queensland" },
   { match: /\bclimate\b|\bCOP ?\d+\b|\bemissions\b|\bnet zero\b|\bfossil fuels?\b|\brenewables?\b|\bglobal warming\b/i, file: "Albany Wind Farm, September 2026 10.jpg", caption: "the Albany Wind Farm, Western Australia" },
   { match: /\bcourt\b|\btrial\b|\bsentenced?\b|\bguilty\b|\bjury\b|\bcharged\b|\bmagistrates?\b|\baccused\b|\babus(e|ed|ing)\b|\barrest(ed|s)?\b|\bmurder(er|ed|s)?\b|\bhomicides?\b|\bassault(s|ed)?\b/i, file: "Legal Gavel (27571702173).jpg", caption: "a judge's gavel", place: "courthouse" },
-  { match: /\bpolice\b|\bdetectives?\b|\bstabbed\b|\bstabbing\b|\bmissing\b|\bcrash\b|\bdrink[- ]driv(ing|er)\b|\bbomb (threats?|hoax(es)?|scares?)\b/i, file: "NSW Police car 2006 NYE.jpg", caption: "a police car at night", place: "police station" },
+  { match: /\bpolice\b|\bdetectives?\b|\bstabbed\b|\bstabbing\b|\bshootings?\b|\bgunshots?\b|\bshot dead\b|\bmissing\b|\bcrash\b|\bdrink[- ]driv(ing|er)\b|\bbomb (threats?|hoax(es)?|scares?)\b/i, file: "NSW Police car 2006 NYE.jpg", caption: "a police car at night", place: "police station" },
   { match: /\bReserve Bank\b|\bRBA\b|\binterest rates?\b|\binflation\b|\brate (cut|rise|hike)s?\b/i, file: "RBA Building August 2025.jpg", caption: "the Reserve Bank of Australia, Sydney" },
   { match: /\bASX\b|\bsharemarket\b|\bshare market\b|\bstocks?\b|\bshares\b|\binvestors\b/i, file: "Australian Securities Exchange entrance.jpg", caption: "the Australian Securities Exchange" },
   { match: /\boil (price|prices|slips|falls|rises|jumps)\b|\bcrude\b|\bBrent\b|\bOPEC\b|\boil(field)?s?\b.*\bbarrel/i, file: "Pumpjacks Inglewood Oil Field seen from Baldwin Hills Scenic Overlook.jpg", caption: "oil pumpjacks in Los Angeles" },
@@ -153,11 +153,25 @@ const COURT_CASE = /\b(trial|court|accused|charged|sentenced|jury|guilty|pleads?
 
 const diedIn = (title: string) => DEATH.test(title) || MOURNED.test(title) || SOMEONE_DIED.test(title);
 
+/** The headline readers see: the written one once it exists, otherwise the outlet headline. */
+function shownHeadline(story: Story): string {
+  return story.writeup?.summary?.headline || story.headline.title;
+}
+
 /** Whether the story is about someone's death: its headline, or most of its reports' titles, say so (and it isn't a court case). */
 export function isDeathStory(story: Story): boolean {
+  const shown = shownHeadline(story);
   const titles = story.items.slice(0, 5).map((i) => i.title);
-  if (COURT_CASE.test(story.headline.title) || titles.filter((t) => COURT_CASE.test(t)).length * 2 > titles.length) return false;
-  return diedIn(story.headline.title) || titles.filter(diedIn).length * 2 > titles.length;
+  if (COURT_CASE.test(shown) || COURT_CASE.test(story.headline.title) || titles.filter((t) => COURT_CASE.test(t)).length * 2 > titles.length) return false;
+  return diedIn(shown) || diedIn(story.headline.title) || titles.filter(diedIn).length * 2 > titles.length;
+}
+
+/** A shooting, stabbing or murder. A stethoscope does not show that, so the death photo is a place or a police topic instead. */
+const VIOLENT_DEATH = /\b(shootings?|gunshots?|shot dead|stabbed|stabbing|murder(?:ed|s)?|homicides?)\b/i;
+
+export function violentDeath(story: Story): boolean {
+  const text = [shownHeadline(story), story.headline.title, ...story.items.slice(0, 5).map((i) => `${i.title} ${i.summary ?? ""}`)].join(" ");
+  return VIOLENT_DEATH.test(text);
 }
 
 const NAME = String.raw`\p{Lu}[\p{L}'’.-]+(?:\s+(?:de|van|von|da|del|bin|al|le|la)?\s*\p{Lu}[\p{L}'’.-]+){1,3}`;
@@ -220,10 +234,12 @@ export function topicFiles(story: Story): string[] {
 }
 
 /**
- * A real photograph for the section, used when no closer photo passes. Each file is a free Commons photo of that
- * section's place, or a thing with no city in its name, checked for a free licence on 13 Nov 2026.
+ * A real photograph for the section, used when no closer photo passes. Each file was checked for a free licence on 13 Nov 2026.
+ * Place entries (no `when`) show that section's place and may fill a card that found nothing.
+ * Object entries are used only when the story's own words name that object (`when`). A seismograph,
+ * a cinema, a koala, a data centre or a rugby lineout is not a stand-in for a different event.
  */
-export const SECTION_PHOTOS: Record<Section, { file: string; caption: string }> = {
+export const SECTION_PHOTOS: Record<Section, { file: string; caption: string; when?: RegExp }> = {
   "local-wa": { file: "Perth CBD from Mill Point.jpg", caption: "Perth" },
   "local-nsw": { file: "Sydney Harbour Bridge from Circular Quay.jpg", caption: "the Sydney Harbour Bridge" },
   "local-vic": { file: "Melbourne Skyline at daytime.jpg", caption: "the Melbourne skyline" },
@@ -234,14 +250,14 @@ export const SECTION_PHOTOS: Record<Section, { file: string; caption: string }> 
   "local-nt": { file: "City landscape of Darwin, Northern Territory.jpg", caption: "Darwin, Northern Territory" },
   australia: { file: "Parliament House at dusk, Canberra ACT.jpg", caption: "Parliament House, Canberra" },
   "new-zealand": { file: "Wellington Harbour, New Zealand.jpg", caption: "Wellington Harbour, New Zealand" },
-  world: { file: "The Earth seen from Apollo 17.jpg", caption: "the Earth, seen from Apollo 17" },
+  world: { file: "The Earth seen from Apollo 17.jpg", caption: "the Earth, seen from Apollo 17", when: /\b(earth|planet|nasa|outer space|from space)\b/i },
   politics: { file: "Parliament House at dusk, Canberra ACT.jpg", caption: "Parliament House, Canberra" },
-  business: { file: "Australian Securities Exchange entrance.jpg", caption: "the Australian Securities Exchange" },
-  sport: { file: "Rugby Lineout.jpg", caption: "a rugby union lineout" },
-  "science-tech": { file: "Kinemetrics seismograph.jpg", caption: "a seismograph" },
-  tech: { file: "BalticServers data center.jpg", caption: "a data centre" },
-  entertainment: { file: "Europa Cinema Auditorium, February 2025.jpg", caption: "a cinema" },
-  "feel-good": { file: "Koala climbing tree.jpg", caption: "a koala" },
+  business: { file: "Australian Securities Exchange entrance.jpg", caption: "the Australian Securities Exchange", when: /\b(asx|sharemarket|share market|stocks?|shares|securities exchange)\b/i },
+  sport: { file: "Rugby Lineout.jpg", caption: "a rugby union lineout", when: /\brugby\b/i },
+  "science-tech": { file: "Kinemetrics seismograph.jpg", caption: "a seismograph", when: /\b(earthquakes?|quakes?|tremors?|seismic|aftershocks?)\b/i },
+  tech: { file: "BalticServers data center.jpg", caption: "a data centre", when: /\bdata cent(re|er)s?\b|\bservers?\b/i },
+  entertainment: { file: "Europa Cinema Auditorium, February 2025.jpg", caption: "a cinema", when: /\b(films?|movies?|cinemas?|box office)\b/i },
+  "feel-good": { file: "Koala climbing tree.jpg", caption: "a koala", when: /\bkoalas?\b/i },
 };
 
 /**

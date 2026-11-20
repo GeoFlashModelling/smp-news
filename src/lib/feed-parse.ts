@@ -1,4 +1,4 @@
-/** Minimal RSS 2.0 / Atom item extractor. Reads only title, link, summary, date and id. */
+/** Minimal RSS 2.0 / Atom item extractor. Reads title, link, summary, date, id, and a photo caption when the feed has one. */
 
 export interface FeedItem {
   id: string;
@@ -6,6 +6,12 @@ export interface FeedItem {
   link: string;
   summary: string;
   published: string | null;
+  /**
+   * The outlet's own photo caption, when the item has a `<caption>` element.
+   * Used only as picture-search words. `media:description` is the story lede on some feeds and is not a caption.
+   * The picture address itself is never kept.
+   */
+  caption?: string;
 }
 
 /** Full article bodies (`content:encoded`, Atom `<content>`) are never read here, even for sources with full_text_allowed. */
@@ -74,6 +80,13 @@ function truncate(text: string, max: number): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max - 40))}…`;
 }
 
+/** A real `<caption>` only. ABC's `media:description` repeats the lede and is left in the summary. */
+function photoCaption(block: string): string {
+  const text = tagText(block, ["caption"]);
+  if (!text) return "";
+  return text.length > 240 ? text.slice(0, 240).trim() : text;
+}
+
 export function parseFeed(xml: string): FeedItem[] {
   const blocks = [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi), ...xml.matchAll(/<entry[\s>][\s\S]*?<\/entry>/gi)].map((m) => m[0]);
   const items: FeedItem[] = [];
@@ -87,6 +100,7 @@ export function parseFeed(xml: string): FeedItem[] {
       link,
       summary: truncate(tagText(block, ["description", "summary", "media:description"]) ?? "", SUMMARY_MAX_CHARS),
       published: toIsoDate(tagText(block, ["pubDate", "published", "updated", "dc:date"])),
+      caption: photoCaption(block),
     });
   }
   return items;

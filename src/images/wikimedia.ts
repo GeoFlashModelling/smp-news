@@ -25,10 +25,17 @@ export interface Photo {
   /** Where the camera was, when the file records it: tells a Canberra building from one in Savannah, Georgia. */
   lat?: number;
   lon?: number;
+  /** Year the photo was taken, when the file records it. */
+  taken?: number;
+  /** Original pixel size, before the thumbnail. The library uses the long side. */
+  originalWidth?: number;
+  originalHeight?: number;
+  /** Set when the file is a portrait of a named person. Storage then needs a known date within five years. */
+  person?: boolean;
 }
 
 /** File details asked of Commons: the licence and author for the credit, and the camera's position when recorded. */
-export const META_FIELDS = "LicenseShortName|Artist|NonFree|GPSLatitude|GPSLongitude";
+export const META_FIELDS = "LicenseShortName|Artist|NonFree|GPSLatitude|GPSLongitude|DateTimeOriginal";
 
 /** How strictly a looked-up name must match: see lookupBatch. */
 export type LookupMode = "subject" | "named" | "place" | "person";
@@ -134,7 +141,16 @@ export function commonsPhoto(subject: string, kind: Photo["kind"], ii: any): Pho
   const lat = Number.parseFloat(plainText(meta.GPSLatitude?.value ?? ""));
   const lon = Number.parseFloat(plainText(meta.GPSLongitude?.value ?? ""));
   const where = Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0) ? { lat, lon } : {};
-  return { subject, kind, src: ii.thumburl, large, width: ii.thumbwidth, height: ii.thumbheight, artist: artistName(meta.Artist?.value ?? ""), licence, via: "Wikimedia Commons", page: ii.descriptionurl, ...where };
+  const takenYear = yearTaken(ii);
+  const originalWidth = typeof ii.width === "number" && ii.width > 0 ? ii.width : undefined;
+  const originalHeight = typeof ii.height === "number" && ii.height > 0 ? ii.height : undefined;
+  return {
+    subject, kind, src: ii.thumburl, large, width: ii.thumbwidth, height: ii.thumbheight,
+    artist: artistName(meta.Artist?.value ?? ""), licence, via: "Wikimedia Commons", page: ii.descriptionurl, ...where,
+    ...(takenYear ? { taken: takenYear } : {}),
+    ...(originalWidth ? { originalWidth } : {}),
+    ...(originalHeight ? { originalHeight } : {}),
+  };
 }
 
 /**
@@ -206,8 +222,8 @@ export async function findFiles(files: Map<string, string>, cache: ImageCache): 
  * edition: the story just falls through to the next kind of picture.
  */
 export async function findPhotos(names: string[], mode: LookupMode, cache: ImageCache): Promise<Map<string, Photo | null>> {
-  // "wiki4": answers from before camera positions were kept are looked up again rather than kept for the rest of the week.
-  const key = (n: string) => `wiki4:${mode}:${n}`;
+  // "wiki5": answers from before the taken year and original size were kept are looked up again.
+  const key = (n: string) => `wiki5:${mode}:${n}`;
   const unique = [...new Set(names)];
   const todo = unique.filter((n) => !cache.has(key(n)));
   for (let i = 0; i < todo.length; i += BATCH) {

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
@@ -6,7 +6,7 @@ import { geminiUsage } from "./ai/gemini.js";
 import { summarisable, summariseStories } from "./ai/summarise.js";
 import { isLocal, loadSources } from "./config/sources.js";
 import { applyBlocklist, loadBlocklist } from "./lib/blocklist.js";
-import { assignPhotos } from "./images/assign.js";
+import { selectPhotos } from "./images/select.js";
 import { groupReports } from "./lib/embed-merge.js";
 import { loadFacts } from "./lib/facts.js";
 import { keepStoryIds } from "./lib/identity.js";
@@ -17,6 +17,7 @@ import { loadQuiz } from "./lib/quiz.js";
 import { loadWeather } from "./lib/weather.js";
 import { buildStories, fileByTitle, frontPage, sectionCards, shownStories, type Story } from "./lib/stories.js";
 import { generateSite } from "./site/generate.js";
+import { reviewList } from "./site/review.js";
 
 /**
  * One edition: fetch every feed, group reports into stories, write the static site to dist/.
@@ -72,13 +73,22 @@ async function main(): Promise<void> {
   // After the summaries, so a sport photo can follow the headline readers see (the summary's, when there is one).
   const writable = (s: Story) => process.env.SUMMARIES !== "on" || summarisable(s) !== null;
   const onFront = [...front.top, ...front.alsoLeading, ...front.interesting, ...[...front.bySection.values()].flatMap((list) => sectionCards(list, front.top, writable))];
-  const { photos, counts } = await assignPhotos(shownStories(stories), resolve(process.env.IMAGE_CACHE ?? ".cache/images.json"), now, onFront);
+  const { photos, counts } = await selectPhotos(
+    shownStories(stories),
+    resolve(process.env.IMAGE_CACHE ?? ".cache/images.json"),
+    resolve(process.env.PHOTO_LIBRARY ?? ".cache/photo-library.json"),
+    resolve(process.env.PHOTO_FLAGS ?? "flags/photo-flags.json"),
+    now,
+    onFront,
+  );
   for (const story of stories) story.photo = photos.get(story.id);
   const photosAt = Date.now();
 
-  const out = pathToFileURL(`${resolve(process.env.EDITION_OUT ?? "dist")}/`);
+  const outDir = resolve(process.env.EDITION_OUT ?? "dist");
+  const out = pathToFileURL(`${outDir}/`);
   const [facts, weather, quiz] = await Promise.all([loadFacts(now), loadWeather(), loadQuiz(resolve(process.env.QUIZ_STATE ?? ".cache/quiz.json"), now)]);
   const files = await generateSite(out, stories, front, config.sources, now, { facts, weather, quiz });
+  await writeFile(resolve(outDir, "review.json"), `${JSON.stringify(reviewList(onFront, shownStories(stories), now))}\n`);
 
   console.log(`Edition ${now.toISOString()}: ${feeds.length - failed.length}/${feeds.length} feeds OK, ${items.length} items, ${stories.length} stories (${multi.length} multi-source), ${grouped.note}, photos for ${photos.size} (event ${counts.event}, object ${counts.object}, broad ${counts.broad}, shared ${counts.shared}, refused as elsewhere ${counts.elsewhere}, off the point ${counts.offPoint}; ${multi.filter((s) => s.photo).length}/${multi.length} multi-source), ${summaryNote}, ${files} files in ${Date.now() - started} ms.`);
   const done = Date.now();

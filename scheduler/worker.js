@@ -5,8 +5,10 @@
  * Secrets (wrangler secret put): GH_TOKEN, a fine-grained token limited to Actions read/write on the smp-news
  * repository; REPORT_TOKEN, which the report workflow must present to have its report emailed; REPORT_TO, the
  * owner's address (a verified Email Routing destination), kept out of this public repository.
+ * The picture desk also needs DESK_TOKEN (contents and Actions write), ACCESS_TEAM and ACCESS_AUD.
  */
 import { EmailMessage } from "cloudflare:email";
+import { DESK_HOST, handleDesk } from "./desk.js";
 
 const WORKFLOWS = "https://api.github.com/repos/GeoFlashModelling/smp-news/actions/workflows";
 
@@ -80,9 +82,10 @@ export default {
     return dispatch(env, "edition.yml");
   },
 
-  /** POST /report from the Nightly report workflow: emails its subject and text to the owner. Nothing else is served. */
+  /** The picture desk on its own hostname, or POST /report from the Nightly report workflow. */
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.hostname === DESK_HOST) return handleDesk(request, env);
     if (request.method !== "POST" || url.pathname !== "/report") return new Response("Not found", { status: 404 });
     if (!sameToken(request.headers.get("authorization") ?? "", `Bearer ${env.REPORT_TOKEN}`)) return new Response("Forbidden", { status: 403 });
     const raw = await request.text();

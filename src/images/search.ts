@@ -199,6 +199,8 @@ async function openverseSearch(query: string): Promise<Photo[]> {
       large: small ? r.url : undefined,
       width: Math.round(r.width * scale),
       height: Math.round(r.height * scale),
+      originalWidth: r.width,
+      originalHeight: r.height,
       artist: (r.creator ?? "").slice(0, 60) || "Unknown photographer",
       licence: r.license_version && r.license !== "cc0" && r.license !== "pdm" ? `${licence} ${r.license_version}` : licence,
       via: r.source === "flickr" ? "Flickr" : r.provider ?? r.source,
@@ -229,7 +231,7 @@ const COMMONS_GAP_MS = 250;
  */
 export async function searchPhotos(query: string, cache: ImageCache, budget: SearchBudget): Promise<Photo[]> {
   if (!usableQuery(query)) return [];
-  const key = `search4:${fold(query)}`;
+  const key = `search5:${fold(query)}`;
   if (cache.has(key)) return cache.get<Photo[]>(key) ?? [];
   const old = cache.get<Photo | null>(`search2:${fold(query)}`);
   const before = old ? [old] : [];
@@ -238,15 +240,15 @@ export async function searchPhotos(query: string, cache: ImageCache, budget: Sea
     budget.commons--;
     await new Promise((r) => setTimeout(r, COMMONS_GAP_MS));
     let photos = await commonsSearch(query);
-    if (!photos.length) {
-      if (budget.openverse <= 0) return before;
+    // Commons first. Openverse (Flickr and other free collections) is the second place we look, for the same hint.
+    // A timeout skips this query. Only a rate limit stops Openverse for the rest of the edition.
+    if (!photos.length && budget.openverse > 0 && Date.now() < budget.until) {
       budget.openverse--;
       try {
         photos = await openverseSearch(query);
       } catch (err) {
-        // Openverse's 504s and timeouts take up to the full timeout each and come in runs (12 Nov 2026), so one failure ends it for this edition.
-        budget.openverse = 0;
-        throw err;
+        if (err instanceof SlowDown) budget.openverse = 0;
+        console.log(`Openverse search failed for "${query}": ${err instanceof Error ? err.message : err}`);
       }
     }
     cache.set(key, photos);

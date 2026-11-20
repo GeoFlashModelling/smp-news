@@ -2,8 +2,13 @@ name = "smp-news-scheduler"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 # The workers.dev address serves only POST /report (token required), for the Nightly report workflow.
+# desk.thesmpnews.com is the picture desk. Cloudflare Access must sit in front of it (email code, admin@ only).
 workers_dev = true
 preview_urls = false
+
+[[routes]]
+pattern = "desk.thesmpnews.com"
+custom_domain = true
 
 [triggers]
 # Every hour at :47 for editions; 13:30 UTC (9:30 pm Perth) for the nightly report (REPORT_CRON in worker.js).

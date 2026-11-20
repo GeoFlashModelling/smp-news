@@ -32,20 +32,33 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      # onnxruntime-node downloads its binary in postinstall. One timeout used to fail the whole hour (14 Nov 2026).
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            npm ci && exit 0
+            echo "npm ci failed (attempt $attempt). Retrying in 20 seconds."
+            sleep 20
+          done
+          exit 1
       # The local grouping model (about 25 MB). Restored across runs so the hourly job does not download it again.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/models
           key: embed-minilm-l6-v2-q8
       # Restored here and saved at the end even when the edition fails or is stopped, so paid work is never lost:
-      # photo lookups, searches and each story's photo (images.json); summaries written, today's paid spend, free models
+      # photo lookups and searches (images.json); proven pictures (photo-library.json); summaries written, today's paid spend, free models
       # used up and stories waiting to be written (summaries.json); story IDs and the reports in each (stories.json).
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/images.json
           key: images-${{ github.run_id }}
           restore-keys: images-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/photo-library.json
+          key: photo-library-${{ github.run_id }}
+          restore-keys: photo-library-
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/summaries.json
@@ -93,6 +106,12 @@ jobs:
         with:
           path: .cache/images.json
           key: images-${{ github.run_id }}
+      - name: Save photo library
+        if: always() && hashFiles('.cache/photo-library.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/photo-library.json
+          key: photo-library-${{ github.run_id }}
       - name: Save summaries state
         if: always() && hashFiles('.cache/summaries.json') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -25,7 +25,14 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            npm ci && exit 0
+            echo "npm ci failed (attempt $attempt). Retrying in 20 seconds."
+            sleep 20
+          done
+          exit 1
       - run: npm run typecheck
       - run: npm run validate-config
       - run: npm run edition
