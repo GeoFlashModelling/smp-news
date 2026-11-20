@@ -233,6 +233,19 @@ await check("a flag drops the photo and the file is not used for that subject ag
   assert.equal(chosen, null);
 });
 
+await check("the rule-based picker's choices are dropped, its flags are kept", () => {
+  const lib = loadLibrary({
+    version: 1,
+    proven: { "danes": bridge },
+    rejected: { "*": ["deer.jpg"] },
+    once: {},
+    holding: { s: { subject: "Danes", photo: bridge, at: NOW.toISOString() } },
+  });
+  assert.deepEqual(lib.proven, {});
+  assert.deepEqual(lib.holding, {});
+  assert.deepEqual(lib.rejected["*"], ["deer.jpg"]);
+});
+
 await check("old chosen: memories are ignored", () => {
   const lib = loadLibrary({
     version: 7,

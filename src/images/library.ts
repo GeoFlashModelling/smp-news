@@ -22,7 +22,8 @@ export interface Holding {
  * This file is not the 7-day search cache and it does not expire. Old `chosen:` memories are not this format.
  */
 export interface PhotoLibrary {
-  version: 1;
+  /** 2: chosen by the picture model. A version 1 file keeps only its flags and shown-once files (owner, 21 Nov 2026). */
+  version: 2;
   proven: Record<string, Photo>;
   rejected: Record<string, string[]>;
   /** Shown once for that subject: too small, too old, or a person with no date. Not chosen again. */
@@ -36,7 +37,7 @@ export interface PhotoFlag {
 }
 
 export function emptyLibrary(): PhotoLibrary {
-  return { version: 1, proven: {}, rejected: {}, once: {}, holding: {} };
+  return { version: 2, proven: {}, rejected: {}, once: {}, holding: {} };
 }
 
 export function subjectKey(name: string): string {
@@ -72,14 +73,16 @@ function stringList(value: unknown): string[] {
 export function loadLibrary(raw: unknown): PhotoLibrary {
   const lib = emptyLibrary();
   if (!raw || typeof raw !== "object") return lib;
-  const saved = raw as Partial<PhotoLibrary>;
-  if (saved.version !== 1) return lib;
+  const saved = raw as Partial<Omit<PhotoLibrary, "version">> & { version?: number };
+  if (saved.version !== 1 && saved.version !== 2) return lib;
+  for (const [key, value] of Object.entries(saved.rejected ?? {})) lib.rejected[key] = stringList(value);
+  for (const [key, value] of Object.entries(saved.once ?? {})) lib.once[key] = stringList(value);
+  // The rule-based picker's choices (version 1) are not kept: each story is chosen again by the picture model.
+  if (saved.version === 1) return lib;
   for (const [key, value] of Object.entries(saved.proven ?? {})) {
     const photo = asPhoto(value);
     if (photo) lib.proven[key] = photo;
   }
-  for (const [key, value] of Object.entries(saved.rejected ?? {})) lib.rejected[key] = stringList(value);
-  for (const [key, value] of Object.entries(saved.once ?? {})) lib.once[key] = stringList(value);
   for (const [id, value] of Object.entries(saved.holding ?? {})) {
     if (!value || typeof value !== "object") continue;
     const held = value as Holding;
