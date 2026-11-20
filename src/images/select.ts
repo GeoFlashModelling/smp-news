@@ -3,7 +3,7 @@ import { isLegalRisk } from "../ai/legal-risk.js";
 import type { Story } from "../lib/stories.js";
 import { shotElsewhere } from "./assign.js";
 import { ImageCache } from "./cache.js";
-import { imageHints, titleAgrees } from "./hints.js";
+import { pickPhoto, pictureModel, pictureSearches, storyForModel, type PictureModel } from "./ollama.js";
 import { isDeathStory, MEDICAL, confirmedPerson, deceasedName, medicalFile, violentDeath } from "./ideas.js";
 import {
   blocked,
@@ -20,12 +20,13 @@ import {
   type PhotoFlag,
   type PhotoLibrary,
 } from "./library.js";
-import { groundedQuery, isPersonName, otherPerson, searchPhotos, type SearchBudget } from "./search.js";
+import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
 const COMMONS_SEARCHES_PER_EDITION = 300;
 const OPENVERSE_SEARCHES_PER_EDITION = 60;
-const SEARCH_MINUTES = 6;
+const SEARCH_MINUTES = 8;
+const RETRY_NO_PICK_MS = 3 * 3_600_000;
 
 export interface PhotoCounts {
   event: number;
@@ -50,16 +51,6 @@ function storyWords(story: Story): string {
     .join(" ");
 }
 
-function hintsFor(story: Story): string[] {
-  const caption = story.items
-    .slice(0, 6)
-    .map((item) => item.caption?.trim() ?? "")
-    .filter(Boolean)
-    .join(". ");
-  const titles = [...story.items.slice(0, 6).map((item) => item.title), story.headline.title, story.writeup?.summary?.headline ?? ""].filter(Boolean);
-  return imageHints({ titles, caption });
-}
-
 /** Commons graphics (logos, banners, warning signs) are PNG files or very wide strips; camera photos are JPEG. */
 const PHOTO_FILE = /\.jpe?g$/i;
 const WIDEST = 2.6;
@@ -72,25 +63,39 @@ export function realPhoto(photo: Photo): boolean {
   return shape <= WIDEST && shape >= TALLEST;
 }
 
+const PER_SEARCH = 3;
+const MAX_CANDIDATES = 9;
+
 /**
- * The first hint that already has a proven photo wins, and nothing is searched for it.
- * Otherwise each hint is looked up in order. A file already on the page, rejected, or shown once is skipped.
+ * The photos put to the model, in search order. A search whose subject already has a proven photo offers that photo
+ * and is not searched again. Otherwise its first few safe results are offered. A file already on the page, rejected,
+ * or shown once is never offered.
  */
-export async function chooseListed(
-  hints: string[],
+export async function gatherCandidates(
+  searches: string[],
   lib: PhotoLibrary,
-  findMore: (hint: string) => Promise<Photo[]>,
-  ok: (photo: Photo, hint: string) => boolean,
+  findMore: (search: string) => Promise<Photo[]>,
+  ok: (photo: Photo) => boolean,
   used: Set<string>,
-): Promise<{ hint: string; photo: Photo } | null> {
-  for (const hint of hints) {
-    const proven = lib.proven[subjectKey(hint)];
-    if (proven && !blocked(lib, hint, proven, used) && ok(proven, hint)) return { hint, photo: proven };
-    for (const photo of await findMore(hint)) {
-      if (!blocked(lib, hint, photo, used) && ok(photo, hint)) return { hint, photo };
+): Promise<{ hint: string; photo: Photo }[]> {
+  const offered: { hint: string; photo: Photo }[] = [];
+  const offer = (hint: string, photo: Photo): boolean => {
+    if (offered.length >= MAX_CANDIDATES || offered.some((o) => fileKey(o.photo.src) === fileKey(photo.src))) return false;
+    if (blocked(lib, hint, photo, used) || !ok(photo)) return false;
+    offered.push({ hint, photo });
+    return true;
+  };
+  for (const search of searches) {
+    if (offered.length >= MAX_CANDIDATES) break;
+    const proven = lib.proven[subjectKey(search)];
+    if (proven && offer(search, proven)) continue;
+    let taken = 0;
+    for (const photo of await findMore(search)) {
+      if (taken >= PER_SEARCH) break;
+      if (offer(search, photo)) taken++;
     }
   }
-  return null;
+  return offered;
 }
 
 async function readFlags(file: string): Promise<PhotoFlag[]> {
@@ -116,9 +121,10 @@ function keep(lib: PhotoLibrary, story: Story, subject: string, photo: Photo, pe
 
 /**
  * One picture decision for the edition. Front-page stories choose first.
- * A held photo stays. A quiet death is a portrait or a medical photo. Everything else is a hint:
- * proven file, then Wikipedia, then Commons, then Openverse. Nothing matched leaves the story without a photo,
- * and the page draws the section artwork. No topic shelf and no section symbol.
+ * A held photo stays. A quiet death is a portrait or a medical photo. For everything else the picture model writes
+ * searches; each is a proven file or a Wikipedia, Commons or Openverse search; the safe photos found are put to the
+ * model, which picks one or none. No pick, or no model this edition, leaves the story without a photo, the page draws
+ * the section artwork, and the story is tried again next edition.
  */
 export async function selectPhotos(
   shown: Story[],
@@ -134,6 +140,7 @@ export async function selectPhotos(
   const counts: PhotoCounts = { event: 0, object: 0, broad: 0, shared: 0, elsewhere: 0, offPoint: 0 };
   const used = new Set<string>();
   const budget: SearchBudget = { commons: COMMONS_SEARCHES_PER_EDITION, openverse: OPENVERSE_SEARCHES_PER_EDITION, until: Date.now() + SEARCH_MINUTES * 60_000 };
+  const model = pictureModel(SEARCH_MINUTES);
   try {
     const live = new Set(shown.map((story) => story.id));
     settle(lib, await readFlags(flagsFile), live, now, isPersonName);
@@ -149,7 +156,7 @@ export async function selectPhotos(
       const text = storyWords(story);
       const legal = isLegalRisk(story.items);
       const held = lib.holding[story.id];
-      if (held && !blocked(lib, held.subject, held.photo, used) && titleAgrees(held.photo, held.subject, text) && fits(held.photo, story, text, legal)) {
+      if (held && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal)) {
         photos.set(story.id, held.photo);
         used.add(fileKey(held.photo.src));
         counts.event++;
@@ -170,7 +177,12 @@ export async function selectPhotos(
         }
       }
 
-      const chosen = await chooseListed(hintsFor(story), lib, (hint) => morePhotos(hint, text, legal, cache, budget), (photo, hint) => accept(photo, hint, story, text, legal, counts), used);
+      const declined = cache.get<{ at: string; reports: number }>(`nopick:${story.id}`);
+      if (declined && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) continue;
+      const calls = model.calls;
+      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts);
+      // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
+      if (!chosen && !model.down && model.calls > calls && Date.now() < model.until) cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length });
       if (!chosen) continue;
       const person = chosen.photo.person === true || isPersonName(chosen.hint);
       const photo = keep(lib, story, chosen.hint, chosen.photo, person, now);
@@ -192,8 +204,97 @@ function fits(photo: Photo, story: Story, text: string, legal: boolean): boolean
   return !shotElsewhere(photo, story);
 }
 
-function accept(photo: Photo, hint: string, story: Story, text: string, legal: boolean, counts: PhotoCounts): boolean {
-  if (!titleAgrees(photo, hint, text) || !longEnoughToShow(photo) || !realPhoto(photo)) return false;
+/** A held photo stays while the story still talks about what it was found for; a story that drifted chooses again. */
+function stillAbout(subject: string, text: string): boolean {
+  const lower = text.toLowerCase();
+  const words = subject.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4);
+  return words.length > 0 && words.some((w) => lower.includes(w)) && groundedSearch(subject, text);
+}
+
+const MODEL_SEARCHES = 3;
+const PEOPLE_OFFERED = 2;
+
+/** Capitalised words the model put in a search must be in the story: "Debenhams" is not David Jones. */
+export function groundedSearch(search: string, text: string): boolean {
+  const lower = text.toLowerCase();
+  return search.split(/\s+/).every((word) => !/^\p{Lu}/u.test(word) || lower.includes(word.toLowerCase().replace(/['’]s$/u, "")));
+}
+
+const NAME_RUN = /\p{Lu}[\p{L}'’.-]+(?:\s+\p{Lu}[\p{L}'’.-]+){1,2}/gu;
+
+/** The search contains a person's full name ("James Hollands memorial"), not a place ("Cape Town cricket stadium"). */
+function namesPerson(search: string): boolean {
+  return [...search.matchAll(NAME_RUN)].some((m) => isPersonName(m[0]));
+}
+
+/** The model's searches that may be run: no person, no incident, nothing the story does not name. */
+export function safeSearches(searches: string[], text: string): string[] {
+  return searches.filter((s) => usableQuery(s) && groundedSearch(s, text) && !namesPerson(s)).slice(0, MODEL_SEARCHES);
+}
+
+/**
+ * People named by full name in at least two reports' titles or captions, most often named first. Their Wikipedia
+ * portrait is offered to the model with the other photos; a byline named once is not.
+ */
+export function namedPeople(story: Story): string[] {
+  const count = new Map<string, number>();
+  for (const item of story.items) {
+    const seen = new Set<string>();
+    for (const match of `${item.title}. ${item.caption ?? ""}`.matchAll(NAME_RUN)) {
+      const name = match[0].replace(/['’]s$/u, "");
+      if (seen.has(name) || !isPersonName(name)) continue;
+      seen.add(name);
+      count.set(name, (count.get(name) ?? 0) + 1);
+    }
+  }
+  return [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([name]) => name).slice(0, PEOPLE_OFFERED);
+}
+
+/**
+ * The model writes the searches; the safe photos they find, and a named person's portrait when the story names them
+ * and may show people, are put to the model, which picks one or none. Null when the model gave no answer.
+ */
+async function chooseByModel(
+  story: Story,
+  text: string,
+  legal: boolean,
+  lib: PhotoLibrary,
+  cache: ImageCache,
+  budget: SearchBudget,
+  model: PictureModel,
+  used: Set<string>,
+  counts: PhotoCounts,
+): Promise<{ hint: string; photo: Photo } | null> {
+  const told = storyForModel(story);
+  if (!told) return null;
+  const searches = await pictureSearches(model, told);
+  if (!searches) return null;
+  const people = legal ? [] : namedPeople(story);
+  const offered = await gatherCandidates(
+    [...safeSearches(searches, text), ...people],
+    lib,
+    (search) => morePhotos(search, legal, cache, budget),
+    (photo) => accept(photo, story, text, legal, counts),
+    used,
+  );
+  const pick = await pickPhoto(model, told, offered.map((o) => o.photo));
+  if (pick === null) return null;
+  return pick > 0 ? offered[pick - 1]! : null;
+}
+
+const PLAIN = new Set(["with", "from", "that", "this", "they", "their", "there", "into", "over", "under", "after", "before", "about", "photo", "image", "view", "near", "side", "front", "main", "first", "last", "year", "years", "new", "old"]);
+
+/** The photo's own title shares a real word with the story: a machete is not an arrow story, a casino is not a gambling widow. */
+function sharesWord(photo: Photo, text: string): boolean {
+  const have = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+  return `${photo.subject} ${photo.title ?? ""}`
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .some((w) => w.length >= 4 && !/^\d+$/.test(w) && !PLAIN.has(w) && (have.has(w) || have.has(`${w}s`) || (w.endsWith("s") && have.has(w.slice(0, -1)))));
+}
+
+function accept(photo: Photo, story: Story, text: string, legal: boolean, counts: PhotoCounts): boolean {
+  if (!longEnoughToShow(photo) || !realPhoto(photo) || !sharesWord(photo, text)) return false;
   if (otherPerson(photo, text) || (legal && (photo.person === true || isPersonName(photo.subject)))) return false;
   if (shotElsewhere(photo, story)) {
     counts.elsewhere++;
@@ -202,8 +303,7 @@ function accept(photo: Photo, hint: string, story: Story, text: string, legal: b
   return true;
 }
 
-async function morePhotos(hint: string, text: string, legal: boolean, cache: ImageCache, budget: SearchBudget): Promise<Photo[]> {
-  if (!groundedQuery(hint, text)) return [];
+async function morePhotos(hint: string, legal: boolean, cache: ImageCache, budget: SearchBudget): Promise<Photo[]> {
   const person = isPersonName(hint);
   if (person && legal) return [];
   const photos: Photo[] = [];

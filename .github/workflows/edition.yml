@@ -22,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    # Summaries stop at 8 minutes and photo searches at 6; this is the backstop.
+    # Summaries stop at 8 minutes and photos at 8; this is the backstop.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,6 +46,24 @@ jobs:
         with:
           path: .cache/models
           key: embed-minilm-l6-v2-q8
+      # The picture model (src/images/ollama.ts): a small open model run on this machine by Ollama, free, nothing sent
+      # elsewhere. Its files (about 3.4 GB) are kept between runs. If any of this fails the edition still runs, and
+      # stories without a photo wait for the next edition.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.ollama/models
+          key: ollama-qwen3.5-4b
+      - name: Start the picture model
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION=0.40.16 sh
+          sudo systemctl stop ollama || true
+          OLLAMA_MODELS="$HOME/.ollama/models" nohup ollama serve > /tmp/ollama.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:11434/api/version > /dev/null && break; sleep 1; done
+          ollama pull qwen3.5:4b
+          # Loaded now, so the first story does not wait for it.
+          curl -sf http://127.0.0.1:11434/api/generate -d '{"model":"qwen3.5:4b","prompt":"ok","stream":false,"think":false,"options":{"num_predict":1}}' > /dev/null
       # Restored here and saved at the end even when the edition fails or is stopped, so paid work is never lost:
       # photo lookups and searches (images.json); proven pictures (photo-library.json); summaries written, today's paid spend, free models
       # used up and stories waiting to be written (summaries.json); story IDs and the reports in each (stories.json).
@@ -100,6 +118,7 @@ jobs:
           SUMMARY_PAID_MODEL: ${{ vars.SUMMARY_PAID_MODEL }}
           PHOTO_AI: ${{ vars.PHOTO_AI }}
           PHOTO_AI_MODEL: ${{ vars.PHOTO_AI_MODEL }}
+          PICTURE_MODEL: qwen3.5:4b
       - name: Save photos state
         if: always() && hashFiles('.cache/images.json') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

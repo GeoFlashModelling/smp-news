@@ -1,6 +1,6 @@
 import { USER_AGENT } from "../lib/http.js";
 import type { ImageCache } from "./cache.js";
-import { commonsPhoto, META_FIELDS, NOT_A_PHOTO, THUMB_WIDTH, yearTaken, type Photo } from "./wikimedia.js";
+import { commonsPhoto, META_FIELDS, NOT_A_PHOTO, plainText, THUMB_WIDTH, yearTaken, type Photo } from "./wikimedia.js";
 
 const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
 const OPENVERSE_API = "https://api.openverse.org/v1/images/";
@@ -21,7 +21,7 @@ const PERSON_PHOTO =
 
 /** A place, club or object, so "Golden Boot" and "Sydney Cricket Ground" are not read as people's names. */
 const NOT_A_PERSON =
-  /\b(house|ground|stadium|hospital|bridge|river|park|building|centre|center|tower|airport|beach|bay|street|road|oval|arena|court|club|university|school|station|cathedral|church|palace|castle|museum|library|hall|square|garden|gardens|range|island|mountain|lake|harbour|harbor|opera|mine|port|wharf|pier|dam|reef|valley|gate|wall|memorial|monument|trophy|medal|award|boot|cup|ball|fc|afc|rfc|bank|market|office|zealand|wales|york|headquarters|software|exchange|entrance|terminal|campus|hotel|store|shop|coast)\b/i;
+  /\b(house|ground|stadium|hospital|bridge|river|park|building|centre|center|tower|airport|beach|bay|street|road|oval|arena|court|club|university|school|station|cathedral|church|palace|castle|museum|library|hall|square|garden|gardens|range|island|mountain|lake|harbour|harbor|opera|mine|port|wharf|pier|dam|reef|valley|gate|wall|memorial|monument|trophy|medal|award|boot|cup|ball|fc|afc|rfc|bank|market|office|zealand|wales|york|headquarters|software|exchange|entrance|terminal|campus|hotel|store|shop|coast|town|city|creek|hills?|springs|falls|heads|point|county|shire|district|village|forest|desert|peninsula|cape|police|council|government|parliament|assembly|commission|services?|force|department|authority|party|army|navy|corporation|group|association|federation|league)\b/i;
 /** The parenthetical Wikipedia adds to a person ("Grant Anderson (rugby league)"), not "(cropped)" or "(stadium)". */
 const PERSON_ROLE =
   /\([^)]*\b(rugby|league|union|footballer|football|soccer|cricket|cricketer|basketball|tennis|golf|golfer|athlete|player|coach|actor|actress|singer|musician|politician|minister|journalist|comedian|writer|author|scientist|born|australian|american|british|english|french|german|italian|spanish|irish|scottish|welsh|zealand)\b[^)]*\)/i;
@@ -88,14 +88,16 @@ function fold(text: string): string {
 }
 
 /**
- * Search engines also match file descriptions, which can be about anything. Every word of the query has to be in the
- * file title. One word of a two-word name is not enough.
+ * The query is in the photo's own words: its file name, description, categories or tags. One word of a two-word name
+ * is not enough; a longer search ("honey bee hive") may miss one word. Whether the photo suits the story is then
+ * judged by the picture model.
  */
-function relevant(query: string, title: string): boolean {
+function relevant(query: string, text: string): boolean {
   const words = fold(query).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w));
-  const have = new Set(fold(title).split(/[^\p{L}\p{N}]+/u));
+  const have = new Set(fold(text).split(/[^\p{L}\p{N}]+/u));
   const hit = (word: string) => have.has(word) || have.has(`${word}s`) || (word.endsWith("s") && have.has(word.slice(0, -1)));
-  return words.length > 0 && words.every(hit);
+  const need = words.length <= 2 ? words.length : words.length - 1;
+  return words.length > 0 && words.filter(hit).length >= need;
 }
 
 /** A file or photo title as a caption: "File:Walhalla Victoria 20240722 112153.jpg" → "Walhalla Victoria". */
@@ -115,10 +117,20 @@ export function captionFromTitle(title: string, max = 90): string {
   return text.length > max ? `${text.slice(0, max - 3)}…` : text;
 }
 
-function usableTitle(query: string, title: string): boolean {
+function usableTitle(query: string, title: string, about = ""): boolean {
   const text = title.replace(/_/g, " ");
   // A search is for a place or a thing. A file that names a person is never used, even when the query was their name.
-  return !NOT_A_PHOTO.test(text) && !EVENT_PHOTO.test(text) && !PERSON_PHOTO.test(text) && !NOT_CURRENT.test(text) && relevant(query, text) && !personShown(text);
+  return !NOT_A_PHOTO.test(text) && !EVENT_PHOTO.test(text) && !PERSON_PHOTO.test(text) && !NOT_CURRENT.test(text) && relevant(query, `${text} ${about}`) && !personShown(text);
+}
+
+/** Description and categories, minus the housekeeping categories every file has. */
+const ABOUT_LIMIT = 600;
+function commonsAbout(meta: any): string {
+  const description = plainText(meta?.ImageDescription?.value ?? "");
+  const categories = plainText(meta?.Categories?.value ?? "")
+    .split("|")
+    .filter((c) => c && !/\b(CC[- ]BY|GFDL|license|licence|uploaded|files? (by|from|with)|taken with|pages? with|media (needing|missing)|self-published|PD[- ]|Pictures by|Photographs by|Quality images|Valued images|Featured pictures)\b/i.test(c));
+  return `${description} ${categories.join(" ")}`.replace(/\s+/g, " ").trim().slice(0, ABOUT_LIMIT);
 }
 
 /** Every content word of a suggested search must appear in this story, so a neighbour's subject cannot be searched. */
@@ -161,15 +173,16 @@ async function commonsSearch(query: string): Promise<Photo[]> {
   const params = new URLSearchParams({
     action: "query", format: "json", formatversion: "2", generator: "search", gsrnamespace: "6", gsrlimit: String(RESULTS),
     gsrsearch: `${query} filetype:bitmap filew:>${MIN_WIDTH - 1}`, prop: "imageinfo|categories", iiprop: "url|extmetadata|mime|size",
-    iiurlwidth: String(THUMB_WIDTH), iiextmetadatafilter: `${META_FIELDS}|DateTimeOriginal`, clcategories: REVIEWED.join("|"), cllimit: "max",
+    iiurlwidth: String(THUMB_WIDTH), iiextmetadatafilter: `${META_FIELDS}|DateTimeOriginal|ImageDescription|Categories`, iiextmetadatalanguage: "en", clcategories: REVIEWED.join("|"), cllimit: "max",
   });
   const body = await getJson(`${COMMONS_API}?${params}`);
   const pages = ((body.query?.pages ?? []) as any[]).sort((a, b) => Number(!!b.categories?.length) - Number(!!a.categories?.length) || a.index - b.index);
   const photos: Photo[] = [];
   for (const p of pages) {
-    if (!usableTitle(query, p.title) || (yearTaken(p.imageinfo?.[0]) ?? OLDEST_YEAR) < OLDEST_YEAR) continue;
+    const about = commonsAbout(p.imageinfo?.[0]?.extmetadata);
+    if (!usableTitle(query, p.title, about) || (yearTaken(p.imageinfo?.[0]) ?? OLDEST_YEAR) < OLDEST_YEAR) continue;
     const photo = commonsPhoto(captionFromTitle(p.title), "search", p.imageinfo?.[0]);
-    if (photo) photos.push({ ...photo, title: captionFromTitle(p.title, 300) });
+    if (photo) photos.push({ ...photo, title: captionFromTitle(p.title, 300), about });
   }
   return best(photos);
 }
@@ -187,13 +200,15 @@ async function openverseSearch(query: string): Promise<Photo[]> {
   for (const r of (body.results ?? []) as any[]) {
     const licence = OPENVERSE_LICENCE[r.license];
     if (!licence || r.source === "wikimedia" || !r.url?.startsWith("https://") || !r.foreign_landing_url) continue;
-    if ((r.width ?? 0) < MIN_WIDTH || !r.height || !usableTitle(query, r.title ?? "")) continue;
+    const about = ((r.tags ?? []) as { name?: string }[]).map((t) => t.name ?? "").filter(Boolean).join(" ").slice(0, ABOUT_LIMIT);
+    if ((r.width ?? 0) < MIN_WIDTH || !r.height || !usableTitle(query, r.title ?? "", about)) continue;
     // Flickr serves the same photo at 640 px with a "_z" suffix in place of the 1024 px "_b".
     const small = /_b\.jpg$/.test(r.url) ? r.url.replace(/_b\.jpg$/, "_z.jpg") : null;
     const scale = small ? 640 / r.width : 1;
     photos.push({
       subject: captionFromTitle(r.title),
       title: captionFromTitle(r.title, 300),
+      about,
       kind: "search",
       src: small ?? r.url,
       large: small ? r.url : undefined,
@@ -231,7 +246,7 @@ const COMMONS_GAP_MS = 250;
  */
 export async function searchPhotos(query: string, cache: ImageCache, budget: SearchBudget): Promise<Photo[]> {
   if (!usableQuery(query)) return [];
-  const key = `search5:${fold(query)}`;
+  const key = `search6:${fold(query)}`;
   if (cache.has(key)) return cache.get<Photo[]>(key) ?? [];
   const old = cache.get<Photo | null>(`search2:${fold(query)}`);
   const before = old ? [old] : [];

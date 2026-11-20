@@ -22,6 +22,8 @@ export interface Photo {
   description?: string;
   /** A found photo's whole title, when the caption had to be shortened: the place check reads all of it. */
   title?: string;
+  /** A found photo's own description and categories (Commons) or tags (Openverse): what it shows, beyond its file name. */
+  about?: string;
   /** Where the camera was, when the file records it: tells a Canberra building from one in Savannah, Georgia. */
   lat?: number;
   lon?: number;

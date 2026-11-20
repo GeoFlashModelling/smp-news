@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { parseFeed } from "../lib/feed-parse.js";
 import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
-import { captionHasHint, imageHints, titleAgrees } from "../images/hints.js";
-import { canStore, emptyLibrary, fileKey, loadLibrary, settle, subjectKey } from "../images/library.js";
-import { chooseListed, deathRoute, realPhoto } from "../images/select.js";
+import { canStore, emptyLibrary, fileKey, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
+import { storyForModel } from "../images/ollama.js";
+import { deathRoute, gatherCandidates, namedPeople, realPhoto, safeSearches } from "../images/select.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -26,6 +26,18 @@ function photo(over: Partial<Photo> & Pick<Photo, "src" | "subject">): Photo {
     page: "https://example/page",
     ...over,
   };
+}
+
+function reports(titles: string[], summaries: string[] = []): Story {
+  const items = titles.map((title, i) => ({ title, summary: summaries[i] ?? "", url: `https://example/${i}` }) as Story["items"][number]);
+  return { headline: items[0], items } as Story;
+}
+
+/** The first photo the candidate step would offer whose own name contains the search. */
+async function chooseListed(hints: string[], lib: PhotoLibrary, findMore: (hint: string) => Promise<Photo[]>, used: Set<string>) {
+  const named = (item: Photo, hint: string) => hint.toLowerCase().split(/\s+/).every((w) => `${item.title ?? ""} ${item.subject}`.toLowerCase().includes(w));
+  const offered = await gatherCandidates(hints, lib, findMore, () => true, used);
+  return offered.find((o) => named(o.photo, o.hint)) ?? null;
 }
 
 function bare(title: string): Story {
@@ -60,42 +72,25 @@ async function check(name: string, fn: () => void | Promise<void>): Promise<void
   }
 }
 
-await check("bridge hints come before the country, and the Earth is not a hint", () => {
-  const hints = imageHints({
-    titles: [
-      "Ukraine strikes Kerch Bridge connecting Russia and Crimea",
-      "Before-and-after satellite images show the damage Ukraine did to Russia's Crimean Bridge",
-    ],
-  });
-  assert.deepEqual(hints.slice(0, 2), ["Kerch Bridge", "Crimean Bridge"]);
-  assert.equal(hints.some((hint) => /earth|nasa|apollo|koala|gavel/i.test(hint)), false);
+await check("the model's searches are refused when they name a person or something the story does not", () => {
+  const text = "Mother of teen fatally shot by WA police breaks silence at inquest into the death of James Hollands in Perth";
+  const kept = safeSearches(["James Hollands memorial", "Perth police station", "Debenhams department store", "police car"], text);
+  assert.deepEqual(kept, ["Perth police station", "police car"]);
+  assert.deepEqual(safeSearches(["Cape Town cricket stadium", "cricket ball", "ball tampering scandal", "cricket pitch"], "Sandpapergate: players speak about the Cape Town Test"), ["Cape Town cricket stadium", "cricket ball", "ball tampering scandal"]);
 });
 
-await check("a caption is read before the titles", () => {
-  const hints = imageHints({
-    caption: "Smoke over the Crimean Bridge",
-    titles: ["Ukraine strikes Kerch Bridge connecting Russia and Crimea"],
-  });
-  assert.equal(hints[0], "Crimean Bridge");
-  assert.equal(hints[1], "Kerch Bridge");
+await check("a person named in two titles is offered, a byline named once is not", () => {
+  const story = reports(["Xi Jinping praises Anthony Albanese", "Xi Jinping says ties have turned around", "Andrew Feinberg: what Trump wants"]);
+  assert.deepEqual(namedPeople(story), ["Xi Jinping"]);
 });
 
-await check("the Earth caption does not match a bridge hint", () => {
-  assert.equal(captionHasHint(earth, "Kerch Bridge"), false);
-  assert.equal(captionHasHint(bridge, "Kerch Bridge"), true);
-});
-
-await check("one shared word is not enough to keep a photo", () => {
-  const story = "Apple is reportedly developing an autonomous AI agent for Mac computers";
-  const fruit = photo({ src: "https://example/apple.jpg", subject: "Apple Malus domestica Zoete Peppel", title: "Apple Malus domestica Zoete Peppel" });
-  const lloyd = photo({ src: "https://example/lloyd.jpg", subject: "Carli Lloyd pointing", title: "Carli Lloyd pointing" });
-  const towers = photo({ src: "https://example/towers.jpg", subject: "Castle Towers Mountain", title: "Castle Towers Mountain" });
-  const face = photo({ src: "https://example/albanese.jpg", subject: "Anthony Albanese portrait", title: "Anthony Albanese portrait" });
-  assert.equal(titleAgrees(fruit, "Apple", story), false);
-  assert.equal(titleAgrees(lloyd, "Lloyd", "Lloyd Rayney takes legal action against Meta"), false);
-  assert.equal(titleAgrees(towers, "Castle Towers", "Castle Towers Shopping Centre: Two stabbed as emergency services swarm scene"), false);
-  assert.equal(titleAgrees(face, "Anthony Albanese", "Anthony Albanese meets with Xi Jinping at APEC"), true);
-  assert.equal(titleAgrees(bridge, "Kerch Bridge", "Ukraine strikes Kerch Bridge connecting Russia and Crimea"), true);
+await check("the model only reads reports from outlets that allow AI use", () => {
+  const story = reports(["Allowed outlet title", "Headline-only outlet title"], ["Allowed text", ""]);
+  story.items[0]!.source = { ai_input_allowed: true } as Story["items"][number]["source"];
+  story.items[1]!.source = { ai_input_allowed: false } as Story["items"][number]["source"];
+  const told = storyForModel(story) ?? "";
+  assert.ok(told.includes("Allowed outlet title"));
+  assert.equal(told.includes("Headline-only"), false);
 });
 
 await check("a logo, banner or warning graphic is not a photo", () => {
@@ -132,7 +127,6 @@ await check("a world story whose hint is a bridge does not take the Earth file",
       queries.push(hint);
       return hint === "Kerch Bridge" ? [earth, bridge] : [earth];
     },
-    (item, hint) => captionHasHint(item, hint),
     new Set(),
   );
   assert.equal(chosen?.photo.src, bridge.src);
@@ -147,7 +141,7 @@ await check("a proven file is kept and nothing is searched", async () => {
   const chosen = await chooseListed(["Kerch Bridge"], lib, async () => {
     calls++;
     return [earth];
-  }, (item, hint) => captionHasHint(item, hint), new Set());
+  }, new Set());
   assert.equal(calls, 0);
   assert.equal(chosen?.photo.src, kept.src);
 });
@@ -158,7 +152,7 @@ await check("a rejected file is never chosen", async () => {
   const next = photo({ src: "https://example/next.jpg", subject: "Kerch Bridge", title: "Kerch Bridge from the east" });
   lib.proven[subjectKey("Kerch Bridge")] = bad;
   lib.rejected[subjectKey("Kerch Bridge")] = [fileKey(bad.src)];
-  const chosen = await chooseListed(["Kerch Bridge"], lib, async () => [bad, next], (item, hint) => captionHasHint(item, hint), new Set());
+  const chosen = await chooseListed(["Kerch Bridge"], lib, async () => [bad, next], new Set());
   assert.equal(chosen?.photo.src, next.src);
 });
 
@@ -171,7 +165,6 @@ await check("the second story gets the next match", async () => {
     ["Kerch Bridge"],
     lib,
     async () => [first, second],
-    (item, hint) => captionHasHint(item, hint),
     new Set([fileKey(first.src)]),
   );
   assert.equal(chosen?.photo.src, second.src);
@@ -194,7 +187,7 @@ await check("a 400 px file is shown at most once and is not stored", async () =>
   settle(lib, [], new Set(["s"]), NOW, () => false);
   assert.equal(lib.proven[subjectKey("Kerch Bridge")], undefined);
   assert.equal(lib.once[subjectKey("Kerch Bridge")]?.includes(fileKey(small.src)), true);
-  const again = await chooseListed(["Kerch Bridge"], lib, async () => [small], (item, hint) => captionHasHint(item, hint), new Set());
+  const again = await chooseListed(["Kerch Bridge"], lib, async () => [small], new Set());
   assert.equal(again, null);
 });
 
@@ -236,7 +229,7 @@ await check("a flag drops the photo and the file is not used for that subject ag
   assert.equal(lib.proven[subjectKey("Kerch Bridge")], undefined);
   settle(lib, flag, new Set(["story1"]), NOW, () => false);
   assert.equal(lib.rejected["*"], undefined);
-  const chosen = await chooseListed(["Kerch Bridge"], lib, async () => [pic], (item, hint) => captionHasHint(item, hint), new Set());
+  const chosen = await chooseListed(["Kerch Bridge"], lib, async () => [pic], new Set());
   assert.equal(chosen, null);
 });
 
