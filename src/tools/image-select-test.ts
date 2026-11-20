@@ -4,7 +4,8 @@ import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
 import { captionHasHint, imageHints, titleAgrees } from "../images/hints.js";
 import { canStore, emptyLibrary, fileKey, loadLibrary, settle, subjectKey } from "../images/library.js";
-import { chooseListed, deathRoute } from "../images/select.js";
+import { chooseListed, deathRoute, realPhoto } from "../images/select.js";
+import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
 import type { Photo } from "../images/wikimedia.js";
 
@@ -95,6 +96,31 @@ await check("one shared word is not enough to keep a photo", () => {
   assert.equal(titleAgrees(towers, "Castle Towers", "Castle Towers Shopping Centre: Two stabbed as emergency services swarm scene"), false);
   assert.equal(titleAgrees(face, "Anthony Albanese", "Anthony Albanese meets with Xi Jinping at APEC"), true);
   assert.equal(titleAgrees(bridge, "Kerch Bridge", "Ukraine strikes Kerch Bridge connecting Russia and Crimea"), true);
+});
+
+await check("a logo, banner or warning graphic is not a photo", () => {
+  const banner = photo({ src: "https://upload.wikimedia.org/x/500px-Facebook-IU.png", subject: "Facebook-IU", width: 500, height: 120 });
+  const sign = photo({ src: "https://upload.wikimedia.org/x/500px-Warning.fv.png", subject: "Warning.fv", width: 500, height: 500 });
+  const strip = photo({ src: "https://upload.wikimedia.org/x/500px-Strip.jpg", subject: "Strip", width: 500, height: 120 });
+  assert.equal(realPhoto(banner), false);
+  assert.equal(realPhoto(sign), false);
+  assert.equal(realPhoto(strip), false);
+  assert.equal(realPhoto(bridge), true);
+});
+
+await check("a summary is not shown once its reports have left the story", () => {
+  const prev = {
+    summary: { headline: "Cricketers speak out regarding the sandpaper incident", summary: [], agreed: [], differences: [], only_reported_by: [], conflicts: [] },
+    sources: { S1: { name: "ABC News", url: "https://abc.example/sandpaper" } },
+    owners: ["abc"],
+    model: "m",
+    paid: false,
+    written: NOW.toISOString(),
+  } as StoryWriteup;
+  const inquest = { items: [{ url: "https://abc.example/inquest" }, { url: "https://7news.example/inquest" }, { url: "https://watoday.example/inquest" }] } as unknown as Story;
+  const same = { items: [{ url: "https://abc.example/sandpaper" }, { url: "https://other.example/sandpaper" }] } as unknown as Story;
+  assert.equal(drifted(prev, inquest), true);
+  assert.equal(drifted(prev, same), false);
 });
 
 await check("a world story whose hint is a bridge does not take the Earth file", async () => {

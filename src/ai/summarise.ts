@@ -80,10 +80,19 @@ const SINGLE_MIN_CHARS = 120;
 const REWRITE_NEW_OWNERS = 3;
 const REWRITE_GAP_HOURS = 6;
 /**
- * Share of the reports a summary was written from that must still be in the story for it to be rewritten. Below this
- * the story's reports have drifted to another event, and a rewrite would change the story's topic (owner, 12 Nov 2026).
+ * Share of the reports a summary was written from that must still be in the story. Below this the story's reports are
+ * about another event: the old summary is not shown, and the story is written afresh from the reports it has now
+ * (owner, 20 Nov 2026: a cricket summary sat over three reports of a police-shooting inquest).
  */
-const REWRITE_KEPT_SHARE = 0.5;
+const KEPT_SHARE = 0.5;
+
+/** The summary was written from reports that have mostly left this story. */
+export function drifted(prev: StoryWriteup, story: Story): boolean {
+  const before = Object.values(prev.sources);
+  if (!before.length) return false;
+  const urls = new Set(story.items.map((i) => i.url));
+  return before.filter((s) => urls.has(s.url)).length < before.length * KEPT_SHARE;
+}
 /** A summary that failed its checks is tried again after this gap, up to MAX_FAILURES times. */
 const RETRY_GAP_HOURS = 3;
 const MAX_FAILURES = 3;
@@ -178,9 +187,6 @@ function needsWriting(prev: StoryWriteup | undefined, story: Story, blocks: Sour
   const hoursSince = (now.getTime() - Date.parse(prev.written)) / 3_600_000;
   if (!prev.summary) return (prev.checks ?? 1) < CHECKS || ((prev.failures ?? 1) < MAX_FAILURES && hoursSince >= RETRY_GAP_HOURS);
   if ((prev.failures ?? 0) >= MAX_FAILURES) return false;
-  const urls = new Set(story.items.map((i) => i.url));
-  const before = Object.values(prev.sources);
-  if (before.length && before.filter((s) => urls.has(s.url)).length < before.length * REWRITE_KEPT_SHARE) return false;
   // Written from one outlet and now covered by more: rewrite once as a comparison.
   if (prev.owners.length < MIN_SOURCES && blocks.length >= MIN_SOURCES) return true;
   // Written in the old short format when the reports support a fuller account: rewrite once, longer.
@@ -280,6 +286,8 @@ export async function summariseStories(stories: Story[], important: Set<string>,
   for (const story of ordered) {
     const blocks = summarisable(story);
     if (!blocks) continue;
+    const old = state.writeups[story.id];
+    if (old && drifted(old, story)) delete state.writeups[story.id];
     const prev = state.writeups[story.id];
     // Single-outlet stories are written only to fill front-page slots; earlier ones are kept for the section pages.
     if (story.independent < 2 && !prev && !important.has(story.id)) continue;

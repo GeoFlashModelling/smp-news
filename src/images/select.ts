@@ -60,8 +60,16 @@ function hintsFor(story: Story): string[] {
   return imageHints({ titles, caption });
 }
 
-function realPhoto(photo: Photo): boolean {
-  return !notAPhotoFile(photo.src) && !notAPhotoFile(photo.title ?? photo.subject);
+/** Commons graphics (logos, banners, warning signs) are PNG files or very wide strips; camera photos are JPEG. */
+const PHOTO_FILE = /\.jpe?g$/i;
+const WIDEST = 2.6;
+const TALLEST = 0.45;
+
+export function realPhoto(photo: Photo): boolean {
+  if (notAPhotoFile(photo.src) || notAPhotoFile(photo.title ?? photo.subject)) return false;
+  if (!PHOTO_FILE.test(fileKey(photo.src))) return false;
+  const shape = photo.width / Math.max(1, photo.height);
+  return shape <= WIDEST && shape >= TALLEST;
 }
 
 /**
