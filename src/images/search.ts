@@ -88,14 +88,14 @@ function fold(text: string): string {
 }
 
 /**
- * Search engines also match file descriptions, which can be about anything; the title must carry at least half the
- * query's words ("Walhalla Victoria" needs "walhalla" or "victoria", and a two-word query one of them).
+ * Search engines also match file descriptions, which can be about anything. Every word of the query has to be in the
+ * file title. One word of a two-word name is not enough.
  */
 function relevant(query: string, title: string): boolean {
   const words = fold(query).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w));
   const have = new Set(fold(title).split(/[^\p{L}\p{N}]+/u));
-  const hits = words.filter((w) => have.has(w) || have.has(`${w}s`) || (w.endsWith("s") && have.has(w.slice(0, -1)))).length;
-  return words.length > 0 && hits >= Math.ceil(words.length / 2);
+  const hit = (word: string) => have.has(word) || have.has(`${word}s`) || (word.endsWith("s") && have.has(word.slice(0, -1)));
+  return words.length > 0 && words.every(hit);
 }
 
 /** A file or photo title as a caption: "File:Walhalla Victoria 20240722 112153.jpg" → "Walhalla Victoria". */

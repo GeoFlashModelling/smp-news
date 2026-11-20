@@ -1,4 +1,5 @@
 {
-  "about": "Pictures to drop. Each entry is a story id and the file address, written by the picture desk. Saving this file does not start an edition. Replace now starts one after the save.",
-  "flags": []
+  "about": "Pictures to drop. Each entry in flags is a story id and the file address, written by the picture desk. Saving this file does not start an edition. Replace now starts one after the save. notes keeps each flag, with the headline and what the picture actually shows, for later review. The edition does not read notes when it chooses a picture.",
+  "flags": [],
+  "notes": []
 }

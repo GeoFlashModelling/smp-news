@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { parseFeed } from "../lib/feed-parse.js";
 import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
-import { captionHasHint, imageHints } from "../images/hints.js";
+import { captionHasHint, imageHints, titleAgrees } from "../images/hints.js";
 import { canStore, emptyLibrary, fileKey, loadLibrary, settle, subjectKey } from "../images/library.js";
 import { chooseListed, deathRoute } from "../images/select.js";
 import { reviewList } from "../site/review.js";
@@ -82,6 +82,19 @@ await check("a caption is read before the titles", () => {
 await check("the Earth caption does not match a bridge hint", () => {
   assert.equal(captionHasHint(earth, "Kerch Bridge"), false);
   assert.equal(captionHasHint(bridge, "Kerch Bridge"), true);
+});
+
+await check("one shared word is not enough to keep a photo", () => {
+  const story = "Apple is reportedly developing an autonomous AI agent for Mac computers";
+  const fruit = photo({ src: "https://example/apple.jpg", subject: "Apple Malus domestica Zoete Peppel", title: "Apple Malus domestica Zoete Peppel" });
+  const lloyd = photo({ src: "https://example/lloyd.jpg", subject: "Carli Lloyd pointing", title: "Carli Lloyd pointing" });
+  const towers = photo({ src: "https://example/towers.jpg", subject: "Castle Towers Mountain", title: "Castle Towers Mountain" });
+  const face = photo({ src: "https://example/albanese.jpg", subject: "Anthony Albanese portrait", title: "Anthony Albanese portrait" });
+  assert.equal(titleAgrees(fruit, "Apple", story), false);
+  assert.equal(titleAgrees(lloyd, "Lloyd", "Lloyd Rayney takes legal action against Meta"), false);
+  assert.equal(titleAgrees(towers, "Castle Towers", "Castle Towers Shopping Centre: Two stabbed as emergency services swarm scene"), false);
+  assert.equal(titleAgrees(face, "Anthony Albanese", "Anthony Albanese meets with Xi Jinping at APEC"), true);
+  assert.equal(titleAgrees(bridge, "Kerch Bridge", "Ukraine strikes Kerch Bridge connecting Russia and Crimea"), true);
 });
 
 await check("a world story whose hint is a bridge does not take the Earth file", async () => {
@@ -191,9 +204,12 @@ await check("a flag drops the photo and the file is not used for that subject ag
   const lib = emptyLibrary();
   const pic = photo({ src: "https://example/flagged.jpg", subject: "Kerch Bridge", title: "Kerch Bridge", originalWidth: 2000, taken: 2023 });
   lib.holding.story1 = { subject: "Kerch Bridge", photo: pic, at: NOW.toISOString() };
-  settle(lib, [{ story: "story1", file: pic.src }], new Set(["story1"]), NOW, () => false);
+  const flag = [{ story: "story1", file: pic.src }];
+  settle(lib, flag, new Set(["story1"]), NOW, () => false);
   assert.equal(lib.holding.story1, undefined);
   assert.equal(lib.proven[subjectKey("Kerch Bridge")], undefined);
+  settle(lib, flag, new Set(["story1"]), NOW, () => false);
+  assert.equal(lib.rejected["*"], undefined);
   const chosen = await chooseListed(["Kerch Bridge"], lib, async () => [pic], (item, hint) => captionHasHint(item, hint), new Set());
   assert.equal(chosen, null);
 });
@@ -260,6 +276,23 @@ await check("several marks are saved once each", () => {
   ]);
   assert.equal(second.flags.length, 2);
   assert.equal(second.flags[1]?.story, "abcdef1234");
+  assert.equal(second.notes.length, 2);
+  assert.equal(second.notes[0]?.story, "3nlnmpqadd");
+  assert.equal(second.notes[1]?.file, "https://example/other.jpg");
+});
+
+await check("a flag note keeps the headline and what the picture shows", () => {
+  const taken = takeFlags({
+    when: "now",
+    flags: [{ story: "3nlnmpqadd", file: "https://example/apple.jpg", title: "Apple is developing an AI agent", section: "AI, Tech & Gadgets", subject: "Apple Malus domestica" }],
+  });
+  if ("error" in taken) throw new Error(taken.error);
+  const saved = mergeFlags({ flags: [], notes: [] }, taken.flags);
+  assert.equal(saved.notes[0]?.when, "now");
+  assert.equal(saved.notes[0]?.title, "Apple is developing an AI agent");
+  assert.equal(saved.notes[0]?.subject, "Apple Malus domestica");
+  const again = mergeFlags(saved, taken.flags);
+  assert.equal(again.notes.length, 1);
 });
 
 await check("the homepage fallback reads the story card, not the section drawing", () => {

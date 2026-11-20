@@ -80,7 +80,7 @@ function page(data) {
     .filter((story) => story && typeof story.id === "string" && typeof story.src === "string" && story.src.startsWith("https://"))
     .map(
       (story) => `<label class="card">
-  <input type="checkbox" data-story="${esc(story.id)}" data-file="${esc(story.src)}">
+  <input type="checkbox" data-story="${esc(story.id)}" data-file="${esc(story.src)}" data-title="${esc(story.title || "")}" data-section="${esc(story.section || "")}" data-subject="${esc(story.subject || "")}">
   <img src="${esc(story.src)}" alt="">
   <span><small>${esc(story.section || "Story")}</small>${esc(story.title || story.subject || "Untitled")}</span>
 </label>`,
@@ -134,7 +134,7 @@ const boxes = [...document.querySelectorAll("input[type=checkbox]")];
 const next = document.querySelector("#next");
 const now = document.querySelector("#now");
 function marked() {
-  return boxes.filter((box) => box.checked).map((box) => ({ story: box.dataset.story, file: box.dataset.file }));
+  return boxes.filter((box) => box.checked).map((box) => ({ story: box.dataset.story, file: box.dataset.file, title: box.dataset.title || "", section: box.dataset.section || "", subject: box.dataset.subject || "" }));
 }
 function refresh() {
   const n = marked().length;

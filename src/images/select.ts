@@ -3,7 +3,7 @@ import { isLegalRisk } from "../ai/legal-risk.js";
 import type { Story } from "../lib/stories.js";
 import { shotElsewhere } from "./assign.js";
 import { ImageCache } from "./cache.js";
-import { captionHasHint, imageHints } from "./hints.js";
+import { imageHints, titleAgrees } from "./hints.js";
 import { isDeathStory, MEDICAL, confirmedPerson, deceasedName, medicalFile, violentDeath } from "./ideas.js";
 import {
   blocked,
@@ -141,7 +141,7 @@ export async function selectPhotos(
       const text = storyWords(story);
       const legal = isLegalRisk(story.items);
       const held = lib.holding[story.id];
-      if (held && !blocked(lib, held.subject, held.photo, used) && fits(held.photo, story, text, legal)) {
+      if (held && !blocked(lib, held.subject, held.photo, used) && titleAgrees(held.photo, held.subject, text) && fits(held.photo, story, text, legal)) {
         photos.set(story.id, held.photo);
         used.add(fileKey(held.photo.src));
         counts.event++;
@@ -185,7 +185,7 @@ function fits(photo: Photo, story: Story, text: string, legal: boolean): boolean
 }
 
 function accept(photo: Photo, hint: string, story: Story, text: string, legal: boolean, counts: PhotoCounts): boolean {
-  if (!captionHasHint(photo, hint) || !longEnoughToShow(photo) || !realPhoto(photo)) return false;
+  if (!titleAgrees(photo, hint, text) || !longEnoughToShow(photo) || !realPhoto(photo)) return false;
   if (otherPerson(photo, text) || (legal && (photo.person === true || isPersonName(photo.subject)))) return false;
   if (shotElsewhere(photo, story)) {
     counts.elsewhere++;

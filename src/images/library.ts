@@ -147,12 +147,27 @@ export function markOnce(lib: PhotoLibrary, subject: string, src: string): void 
  * A photo still on a live story, and not flagged, becomes the permanent picture when it is large enough and recent enough.
  * A story that has left the edition does not donate its photo. A file that fails the bar was shown once and is not stored.
  */
+function fileAlreadyRejected(lib: PhotoLibrary, src: string): boolean {
+  const file = fileKey(src);
+  return Object.values(lib.rejected).some((list) => list.includes(file));
+}
+
 export function settle(lib: PhotoLibrary, flags: PhotoFlag[], live: Set<string>, now: Date, personSubject: (subject: string) => boolean): void {
   for (const flag of flags) {
     const held = lib.holding[flag.story];
-    if (held) rejectFile(lib, held.subject, flag.file);
-    else rejectFile(lib, "*", flag.file);
-    if (held && fileKey(held.photo.src) === fileKey(flag.file)) delete lib.holding[flag.story];
+    if (held) {
+      rejectFile(lib, held.subject, flag.file);
+      if (fileKey(held.photo.src) === fileKey(flag.file)) delete lib.holding[flag.story];
+      continue;
+    }
+    // A flag stays in the file for review. Applying it again must not ban that file for every subject.
+    if (fileAlreadyRejected(lib, flag.file)) continue;
+    const provenKey = Object.keys(lib.proven).find((key) => fileKey(lib.proven[key]?.src ?? "") === fileKey(flag.file));
+    if (provenKey) {
+      rejectFile(lib, provenKey, flag.file);
+      continue;
+    }
+    rejectFile(lib, "*", flag.file);
   }
   for (const [id, held] of Object.entries(lib.holding)) {
     if (!live.has(id)) {

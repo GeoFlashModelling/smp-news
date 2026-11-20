@@ -2,8 +2,9 @@
 
 export const FLAGS_PATH = "flags/photo-flags.json";
 export const FLAGS_ABOUT =
-  "Pictures to drop. Each entry is a story id and the file address, written by the picture desk. Saving this file does not start an edition. Replace now starts one after the save.";
+  "Pictures to drop. Each entry in flags is a story id and the file address, written by the picture desk. Saving this file does not start an edition. Replace now starts one after the save. notes keeps each flag, with the headline and what the picture actually shows, for later review. The edition does not read notes when it chooses a picture.";
 export const MAX_FLAGS = 40;
+const NOTE_LIMIT = 500;
 const DESK_EMAIL = "admin@thesmpnews.com";
 
 export function fileKey(src) {
@@ -41,19 +42,45 @@ export function takeFlags(body) {
     if (!row || typeof row.story !== "string" || typeof row.file !== "string") return { error: "A mark was incomplete." };
     if (!/^[a-z0-9]{8,20}$/.test(row.story)) return { error: "A story id was not recognised." };
     if (!row.file.startsWith("https://") || row.file.length > 800) return { error: "A picture address was not recognised." };
-    flags.push({ story: row.story, file: row.file });
+    flags.push({
+      story: row.story,
+      file: row.file,
+      when: body.when,
+      title: clip(row.title, 180),
+      section: clip(row.section, 40),
+      subject: clip(row.subject, 200),
+    });
   }
   return { when: body.when, flags };
 }
 
-/** Adds marks. The same story and file are not stored twice. */
+function clip(value, max) {
+  if (typeof value !== "string") return "";
+  const tidy = value.replace(/\s+/g, " ").trim();
+  return tidy.length > max ? tidy.slice(0, max) : tidy;
+}
+
+/** Adds marks. The same story and file are not stored twice. Each mark is also kept in notes, which the picker never reads. */
 export function mergeFlags(current, incoming) {
   const flags = Array.isArray(current?.flags) ? current.flags.filter((row) => row && typeof row.story === "string" && typeof row.file === "string") : [];
+  const notes = Array.isArray(current?.notes) ? current.notes.filter((row) => row && typeof row.story === "string" && typeof row.file === "string") : [];
+  const at = new Date().toISOString();
   for (const row of incoming) {
-    if (flags.some((have) => have.story === row.story && fileKey(have.file) === fileKey(row.file))) continue;
-    flags.push({ story: row.story, file: row.file });
+    if (!flags.some((have) => have.story === row.story && fileKey(have.file) === fileKey(row.file))) {
+      flags.push({ story: row.story, file: row.file });
+    }
+    if (notes.some((have) => have.story === row.story && fileKey(have.file) === fileKey(row.file))) continue;
+    notes.push({
+      at,
+      when: row.when === "now" ? "now" : "next",
+      story: row.story,
+      title: clip(row.title, 180),
+      section: clip(row.section, 40),
+      subject: clip(row.subject, 200),
+      file: row.file,
+    });
   }
-  return { about: typeof current?.about === "string" ? current.about : FLAGS_ABOUT, flags };
+  return { about: FLAGS_ABOUT, flags, notes: notes.length > NOTE_LIMIT ? notes.slice(notes.length - NOTE_LIMIT) : notes };
 }
 
 function decodeHtml(text) {

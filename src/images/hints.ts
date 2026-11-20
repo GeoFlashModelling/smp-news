@@ -122,3 +122,35 @@ export function captionHasHint(photo: { subject: string; title?: string }, hint:
   const text = `${photo.title ?? ""} ${photo.subject}`.toLowerCase();
   return words.every((w) => new RegExp(`(?:^|[^\\p{L}\\p{N}])${w}(?:$|[^\\p{L}\\p{N}])`, "u").test(text));
 }
+
+/** Words a camera file adds. They are not a second subject. */
+const CAMERA = new Set(
+  ["portrait", "photo", "photos", "image", "images", "view", "views", "aerial", "skyline", "panorama", "official", "cropped", "crop", "photograph", "photographs", "night", "daytime", "interior", "exterior", "entrance", "outside", "inside", "front", "highres", "geograph", "commons", "wikipedia", "original", "color", "colour", "horizontal", "vertical", "wide", "closeup", "detail", "details", "scene", "scenes", "showing", "taken", "untitled", "flickr"].map((w) => w),
+);
+
+function contentWords(text: string): string[] {
+  return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 4 && !/^\d+$/.test(word));
+}
+
+function wordAgrees(word: string, storyWords: Set<string>): boolean {
+  if (storyWords.has(word)) return true;
+  if (word.length < 5) return false;
+  for (const have of storyWords) {
+    if (have.length < 5) continue;
+    if (word.startsWith(have) || have.startsWith(word)) return true;
+  }
+  return false;
+}
+
+/**
+ * The hint is in the photo's name, and every other word in that name is in the story or is a camera word.
+ * One shared word is not a decision: "Apple" does not take a picture of the fruit, and "Lloyd" does not take Carli Lloyd.
+ */
+export function titleAgrees(photo: { subject: string; title?: string }, hint: string, story: string): boolean {
+  if (!captionHasHint(photo, hint)) return false;
+  const storyWords = new Set(contentWords(story));
+  const hintWords = new Set(contentWords(hint));
+  const name = contentWords(`${photo.title ?? ""} ${photo.subject}`);
+  if (!name.length) return false;
+  return name.every((word) => hintWords.has(word) || CAMERA.has(word) || wordAgrees(word, storyWords));
+}
