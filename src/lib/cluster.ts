@@ -1,3 +1,4 @@
+import { LOCALITIES, LOCALITIES_IN_SENTENCES } from "./localities.js";
 import type { Item } from "./normalise.js";
 
 /**
@@ -111,8 +112,41 @@ const REGIONS: [string, RegExp][] = [
   ["New York", /\b(New York|Brooklyn|Manhattan|Queens|Bronx|Staten Island|NYC)\b/],
 ];
 
-export function regionsIn(title: string): Set<string> {
+function namedRegionsIn(title: string): Set<string> {
   return new Set(REGIONS.filter(([, re]) => re.test(title)).map(([name]) => name));
+}
+
+const byName = (lists: Record<string, string>) =>
+  new Map(Object.entries(lists).flatMap(([state, names]) => names.split("|").map((name) => [name, state] as const)));
+const LOCALITY = byName(LOCALITIES);
+const LOCALITY_IN_SENTENCES = byName(LOCALITIES_IN_SENTENCES);
+const LONGEST_LOCALITY = 4;
+
+/**
+ * The states of suburbs and towns named in a headline: "Cannington" is WA, so a stabbing there isn't the Sydney one.
+ * Names made of everyday words ("Mill Park") count only when the headline isn't in title case.
+ */
+function localityStatesIn(title: string): Set<string> {
+  const words = [...title.matchAll(/[\p{L}][\p{L}'’-]*/gu)];
+  const long = words.filter((w) => w[0].length >= 4 && w.index > 0);
+  const titleCase = long.length >= 3 && long.filter((w) => /^\p{Lu}/u.test(w[0])).length >= 0.6 * long.length;
+  const states = new Set<string>();
+  for (let i = 0; i < words.length; i++) {
+    if (!/^\p{Lu}/u.test(words[i]![0])) continue;
+    let phrase = "";
+    for (let j = i; j < Math.min(words.length, i + LONGEST_LOCALITY); j++) {
+      const w = words[j]!;
+      if (j > i && title.slice(words[j - 1]!.index + words[j - 1]![0].length, w.index) !== " ") break;
+      phrase = j === i ? w[0].replace(/['’]s$/, "") : `${phrase} ${w[0].replace(/['’]s$/, "")}`;
+      const state = LOCALITY.get(phrase) ?? (titleCase ? undefined : LOCALITY_IN_SENTENCES.get(phrase));
+      if (state) states.add(state);
+    }
+  }
+  return states;
+}
+
+export function regionsIn(title: string): Set<string> {
+  return new Set([...namedRegionsIn(title), ...localityStatesIn(title)]);
 }
 
 /**
@@ -207,7 +241,7 @@ export function namesIn(titles: string[]): Set<string>[] {
       const prev = list[list.indexOf(w) - 1];
       // "New York" is a city. The single word "York" would otherwise be a different name from "Brooklyn".
       if (prev?.key === "new" && (w.key === "york" || w.key === "jersey" || w.key === "orleans" || w.key === "delhi")) continue;
-      if (!w.capital || STOPWORDS.has(w.key) || NOT_NAMES.has(w.key) || countriesIn(w.word).size || regionsIn(w.word).size) continue;
+      if (!w.capital || STOPWORDS.has(w.key) || NOT_NAMES.has(w.key) || countriesIn(w.word).size || namedRegionsIn(w.word).size) continue;
       const caps = capital.get(w.key) ?? 0;
       const low = lower.get(w.key) ?? 0;
       const sentenceCaseWord = !titleCase[n] && !w.start;
