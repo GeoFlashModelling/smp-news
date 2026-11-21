@@ -6,7 +6,7 @@ import { mergePictureWork } from "../images/merge.js";
 import { parseFeed } from "../lib/feed-parse.js";
 import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
-import { canStore, emptyLibrary, fileKey, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
+import { blocked, canStore, emptyLibrary, fileKey, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn } from "../images/wikidata.js";
@@ -223,6 +223,10 @@ await check("a 400 px file is shown at most once and is not stored", async () =>
   assert.equal(lib.once[subjectKey("Kerch Bridge")]?.includes(fileKey(small.src)), true);
   const again = await chooseListed(["Kerch Bridge"], lib, async () => [small], new Set());
   assert.equal(again, null);
+  // It stays on its own story, edition after edition.
+  assert.equal(lib.holding.s?.photo.src, small.src);
+  assert.equal(heldBlocked(lib, "Kerch Bridge", small, new Set()), false);
+  assert.equal(blocked(lib, "Kerch Bridge", small, new Set()), true);
 });
 
 await check("a 2006 place file is not stored", () => {

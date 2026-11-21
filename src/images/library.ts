@@ -186,13 +186,15 @@ export function settle(lib: PhotoLibrary, flags: PhotoFlag[], live: Set<string>,
       continue;
     }
     const person = held.photo.person === true || personSubject(held.subject);
-    if (!canStore(held.photo, person, now)) {
-      markOnce(lib, held.subject, held.photo.src);
-      delete lib.holding[id];
-      continue;
-    }
-    lib.proven[subjectKey(held.subject)] = held.photo;
+    // Owner: a smaller or older file may be shown for that story. It stays on its story, never on another.
+    if (!canStore(held.photo, person, now)) markOnce(lib, held.subject, held.photo.src);
+    else lib.proven[subjectKey(held.subject)] = held.photo;
   }
+}
+
+/** A story's own held photo may stay when it was shown once: only another story is kept from it. */
+export function heldBlocked(lib: PhotoLibrary, subject: string, photo: Photo, used: Set<string>): boolean {
+  return used.has(fileKey(photo.src)) || isRejected(lib, subject, photo.src);
 }
 
 export function blocked(lib: PhotoLibrary, subject: string, photo: Photo, used: Set<string>): boolean {

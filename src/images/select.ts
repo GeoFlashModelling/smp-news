@@ -9,6 +9,7 @@ import { shotElsewhere } from "./place.js";
 import {
   blocked,
   canStore,
+  heldBlocked,
   fileKey,
   isOnce,
   isRejected,
@@ -123,7 +124,9 @@ export async function gatherCandidates(
   const offer = (hint: string, photo: Photo): boolean => {
     if (offered.length >= MAX_CANDIDATES || offered.some((o) => fileKey(o.photo.src) === fileKey(photo.src))) return false;
     if (blocked(lib, hint, photo, used)) {
-      lose("photo: on the page already, flagged or shown once");
+      if (used.has(fileKey(photo.src))) lose("photo: on the page already");
+      else if (isRejected(lib, hint, photo.src)) lose("photo: flagged on the desk");
+      else lose("photo: shown once before");
       return false;
     }
     if (!ok(photo)) return false;
@@ -161,8 +164,8 @@ async function readFlags(file: string): Promise<PhotoFlag[]> {
 
 function keep(lib: PhotoLibrary, story: Story, subject: string, photo: Photo, person: boolean, now: Date): Photo {
   const stored = person ? { ...photo, person: true } : photo;
-  if (canStore(stored, person, now)) lib.holding[story.id] = { subject, photo: stored, at: now.toISOString() };
-  else markOnce(lib, subject, stored.src);
+  lib.holding[story.id] = { subject, photo: stored, at: now.toISOString() };
+  if (!canStore(stored, person, now)) markOnce(lib, subject, stored.src);
   return stored;
 }
 
@@ -253,7 +256,7 @@ export async function selectPhotos(
       };
       const held = lib.holding[story.id];
       // A stand-in reaches the publishing run by being held; the picture machines look for a real photo first.
-      if (held?.photo.standIn && minutes <= 0 && !blocked(lib, held.subject, held.photo, used)) {
+      if (held?.photo.standIn && minutes <= 0 && !heldBlocked(lib, held.subject, held.photo, used)) {
         why(`${held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
         if (take(held.photo)) {
           if (held.photo.logo) counts.logo++;
@@ -261,7 +264,7 @@ export async function selectPhotos(
         }
         return;
       }
-      if (held && !held.photo.standIn && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal) && (await looked(held.photo))) {
+      if (held && !held.photo.standIn && !heldBlocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal) && (await looked(held.photo))) {
         why(`kept: "${held.subject}"`);
         if (take(held.photo)) counts.event++;
         return;
