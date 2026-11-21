@@ -246,6 +246,21 @@ await check("the rule-based picker's choices are dropped, its flags are kept", (
   assert.deepEqual(lib.rejected["*"], ["deer.jpg"]);
 });
 
+await check("a photo held from before the strict picks is chosen again", () => {
+  const lib = loadLibrary({
+    version: 2,
+    proven: {},
+    rejected: {},
+    once: {},
+    holding: {
+      early: { subject: "Home Alone", photo: bridge, at: "2026-11-21T00:22:41Z" },
+      later: { subject: "Kerch Bridge", photo: bridge, at: "2026-11-21T01:47:00Z" },
+    },
+  });
+  assert.equal(lib.holding.early, undefined);
+  assert.equal(lib.holding.later?.subject, "Kerch Bridge");
+});
+
 await check("old chosen: memories are ignored", () => {
   const lib = loadLibrary({
     version: 7,

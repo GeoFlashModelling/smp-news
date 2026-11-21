@@ -31,6 +31,9 @@ export interface PhotoLibrary {
   holding: Record<string, Holding>;
 }
 
+/** Photos held from before the picture model was told a wrong photo is worse than none are chosen again (owner, 21 Nov 2026). */
+const STRICT_PICKS_FROM = "2026-11-21T00:37:00Z";
+
 export interface PhotoFlag {
   story: string;
   file: string;
@@ -86,6 +89,7 @@ export function loadLibrary(raw: unknown): PhotoLibrary {
   for (const [id, value] of Object.entries(saved.holding ?? {})) {
     if (!value || typeof value !== "object") continue;
     const held = value as Holding;
+    if (typeof held.at === "string" && held.at < STRICT_PICKS_FROM) continue;
     const photo = asPhoto(held.photo);
     if (photo && typeof held.subject === "string") lib.holding[id] = { subject: held.subject, photo, at: typeof held.at === "string" ? held.at : "" };
   }
