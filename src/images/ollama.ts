@@ -42,7 +42,7 @@ export function storyForModel(story: Story): string | null {
 }
 
 async function ask<T>(model: PictureModel, prompt: string, schema: object): Promise<T | null> {
-  if (model.down || Date.now() > model.until) return null;
+  if (model.down || Date.now() >= model.until) return null;
   model.calls++;
   const started = Date.now();
   try {

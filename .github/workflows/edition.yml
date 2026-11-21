@@ -2,6 +2,11 @@ name: Edition
 
 # Builds the headline edition from live feeds and publishes it to GitHub Pages (thesmpnews.com).
 # A failed build (e.g. too few multi-source stories) deploys nothing, so the previous edition stays up.
+#
+# Four stages on separate machines (src/edition.ts, EDITION_STAGE): `stories` fetches the feeds, groups them and
+# writes summaries; four `pictures` machines each choose photos for a quarter of the stories at the same time (the
+# picture model is the slow part, and this repository's machines are free); `build` merges their photos and writes
+# the site; `deploy` publishes it. If a picture machine fails, its stories keep last edition's photos.
 
 on:
   # Hourly runs come from the Cloudflare Worker in scheduler/ (GitHub's own timer skips runs at busy times).
@@ -20,10 +25,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  stories:
     runs-on: ubuntu-24.04
-    # Summaries stop at 8 minutes and photos at 11; this is the backstop.
-    timeout-minutes: 30
+    # Summaries stop at 8 minutes; this is the backstop.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,6 +51,72 @@ jobs:
         with:
           path: .cache/models
           key: embed-minilm-l6-v2-q8
+      # Restored here and saved at the end even when the stage fails or is stopped, so paid work is never lost:
+      # summaries written, today's paid spend, free models used up and stories waiting to be written (summaries.json);
+      # story IDs and the reports in each (stories.json).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/summaries.json
+          key: summaries-${{ github.run_id }}
+          restore-keys: summaries-
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/stories.json
+          key: stories-${{ github.run_id }}
+          restore-keys: stories-
+      - id: edition
+        run: npm run edition
+        timeout-minutes: 12
+        env:
+          EDITION_STAGE: stories
+          # Free key: summaries when SUMMARIES is "on".
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Paid key: last resort for front-page stories with no summary, capped at about A$3.20 a day in src/ai/summarise.ts.
+          GEMINI_PAID_API_KEY: ${{ secrets.GEMINI_PAID_API_KEY }}
+          SUMMARIES: ${{ vars.SUMMARIES }}
+          SUMMARY_PAID_MODEL: ${{ vars.SUMMARY_PAID_MODEL }}
+      - name: Save summaries state
+        if: always() && hashFiles('.cache/summaries.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/summaries.json
+          key: summaries-${{ github.run_id }}
+      - name: Save story IDs
+        if: always() && hashFiles('.cache/stories.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/stories.json
+          key: stories-${{ github.run_id }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: handoff
+          path: handoff/edition.json.gz
+          retention-days: 1
+
+  pictures:
+    needs: stories
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            npm ci && exit 0
+            echo "npm ci failed (attempt $attempt). Retrying in 20 seconds."
+            sleep 20
+          done
+          exit 1
       # The picture model (src/images/ollama.ts): a small open model run on this machine by Ollama, free, nothing sent
       # elsewhere. Its files (about 3.4 GB) are kept between runs. If any of this fails the edition still runs, and
       # stories without a photo wait for the next edition.
@@ -78,9 +149,8 @@ jobs:
           # Which CPU build was loaded and which processor this machine has: speed per call depends on both.
           grep -m 3 -E "load_backend|inference compute" /tmp/ollama.log || true
           grep -m 1 "model name" /proc/cpuinfo
-      # Restored here and saved at the end even when the edition fails or is stopped, so paid work is never lost:
-      # photo lookups and searches (images.json); proven pictures (photo-library.json); summaries written, today's paid spend, free models
-      # used up and stories waiting to be written (summaries.json); story IDs and the reports in each (stories.json).
+      # Last edition's photo lookups and searches (images.json) and proven pictures (photo-library.json). Each machine
+      # works on its own copies; the build job merges them and saves the result.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/images.json
@@ -91,16 +161,57 @@ jobs:
           path: .cache/photo-library.json
           key: photo-library-${{ github.run_id }}
           restore-keys: photo-library-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: handoff
+          path: handoff
+      - run: npm run edition
+        timeout-minutes: 14
+        env:
+          EDITION_STAGE: pictures
+          PICTURE_SHARD: ${{ matrix.shard }}/4
+          PICTURE_MINUTES: "10"
+          PICTURE_MODEL: qwen3.5:4b
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-${{ matrix.shard }}
+          path: pictures/
+          retention-days: 1
+          if-no-files-found: ignore
+
+  build:
+    needs: [stories, pictures]
+    # Runs even when a stage before it failed, so the owner's email says so; with no stories it fails and deploys nothing.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            npm ci && exit 0
+            echo "npm ci failed (attempt $attempt). Retrying in 20 seconds."
+            sleep 20
+          done
+          exit 1
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .cache/summaries.json
-          key: summaries-${{ github.run_id }}
-          restore-keys: summaries-
+          path: .cache/images.json
+          key: images-${{ github.run_id }}
+          restore-keys: images-
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .cache/stories.json
-          key: stories-${{ github.run_id }}
-          restore-keys: stories-
+          path: .cache/photo-library.json
+          key: photo-library-${{ github.run_id }}
+          restore-keys: photo-library-
       # Today's quiz and the questions used before, so the quiz stays the same all day and doesn't repeat.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -119,18 +230,25 @@ jobs:
           path: .cache/history.json
           key: history-${{ github.run_id }}
           restore-keys: history-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: handoff
+          path: handoff
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: pictures-*
+          path: pictures
+          merge-multiple: true
       - id: edition
         run: npm run edition
-        # Inside the job's 30 minutes, so the steps that save the state files still get to run.
-        timeout-minutes: 24
+        timeout-minutes: 8
         env:
-          # Free key: summaries when SUMMARIES is "on", the quiz and fun facts.
+          EDITION_STAGE: publish
+          # Free key: the quiz and fun facts.
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          # Paid key: last resort for front-page stories with no summary, capped at about A$3.20 a day in src/ai/summarise.ts.
-          GEMINI_PAID_API_KEY: ${{ secrets.GEMINI_PAID_API_KEY }}
           SUMMARIES: ${{ vars.SUMMARIES }}
-          SUMMARY_PAID_MODEL: ${{ vars.SUMMARY_PAID_MODEL }}
-          PICTURE_MODEL: qwen3.5:4b
       - name: Save photos state
         if: always() && hashFiles('.cache/images.json') != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -143,18 +261,6 @@ jobs:
         with:
           path: .cache/photo-library.json
           key: photo-library-${{ github.run_id }}
-      - name: Save summaries state
-        if: always() && hashFiles('.cache/summaries.json') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/summaries.json
-          key: summaries-${{ github.run_id }}
-      - name: Save story IDs
-        if: always() && hashFiles('.cache/stories.json') != ''
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .cache/stories.json
-          key: stories-${{ github.run_id }}
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
@@ -173,6 +279,8 @@ jobs:
 
   deploy:
     needs: build
+    # A failed picture machine must not stop the edition: only the build itself decides.
+    if: always() && needs.build.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

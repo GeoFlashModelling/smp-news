@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .cache/
+handoff/
+pictures/
 .env
 .env.*
 *.log

@@ -107,7 +107,7 @@ One-time setup, from `app/scheduler` after `npx wrangler login`:
 - **CI** (`.github/workflows/ci.yml`) runs the type check and a test edition on every push. A red cross on a commit means something broke.
 - **Dependabot** opens at most one grouped pull request per month for npm packages and one for GitHub Actions. Merge them if CI is green.
 - **Secret scanning with push protection** blocks any push that contains a recognisable password or token.
-- **Edition** (`.github/workflows/edition.yml`) builds the site from live feeds at :47 past every hour, started by the Cloudflare timer above (and on every push that changes code or config) and publishes it to GitHub Pages at `https://thesmpnews.com`. If a build fails (for example fewer than 10 stories covered by two or more owners), nothing is deployed and the previous edition stays up. To rebuild now: Actions → Edition → **Run workflow**.
+- **Edition** (`.github/workflows/edition.yml`; stories, then four picture machines at once, then build and deploy) builds the site from live feeds at :47 past every hour, started by the Cloudflare timer above (and on every push that changes code or config) and publishes it to GitHub Pages at `https://thesmpnews.com`. If a build fails (for example fewer than 10 stories covered by two or more owners), nothing is deployed and the previous edition stays up. To rebuild now: Actions → Edition → **Run workflow**.
 - **Snapshot (step 0.7)** (`.github/workflows/snapshot.yml`) captures every feed's items hourly into the private `smp-news-state` repo (`snapshots/step-0.7/`) until `SNAPSHOT_UNTIL`, then does nothing. `runs.csv` there records how late each scheduled run started (only 4 of ~24 scheduled runs happened, 12–50 minutes late, which is why the Cloudflare timer exists). The window ended 8 Nov 2026 and the workflow was disabled on 11 Nov. Run one locally with `npm run snapshot` (writes to `.cache/snapshots/`).
 
 ## Recipes
@@ -118,7 +118,7 @@ Edit `config/blocklist.json` on GitHub (the mobile app works): add the article l
 
 ### Fix a wrong picture
 
-Pictures (`src/images/`, all free-licensed, never from news sites) are chosen by a small open model, `qwen3.5:4b`, that Ollama runs on the edition's own GitHub machine. It is free, and nothing is sent anywhere else (`src/images/ollama.ts`; the `Start the picture model` step in `edition.yml`). `selectPhotos` in `src/images/select.ts` does one story at a time. Front-page stories go first, then the rest of the shown stories:
+Pictures (`src/images/`, all free-licensed, never from news sites) are chosen by a small open model, `qwen3.5:4b`, that Ollama runs on the edition's own GitHub machine. It is free, and nothing is sent anywhere else (`src/images/ollama.ts`; the `Start the picture model` step in `edition.yml`). Four machines choose at once, each taking every fourth story (the `pictures` jobs in `edition.yml`; this repository's GitHub machines are free). Each works on two stories at a time, so one waits for Commons while the model reads the other. The `build` job then merges their choices (`src/images/merge.ts`), keeping a file for the first story in reading order when two machines chose it. `selectPhotos` in `src/images/select.ts` does the choosing. Front-page stories go first, then the rest of the shown stories:
 
 1. A photo already held for the story stays while the story is still about what it was found for and it still passes the checks below.
 2. A quiet death (not a shooting, stabbing or murder) gets a portrait or a medical photo (see below).
@@ -128,7 +128,7 @@ Pictures (`src/images/`, all free-licensed, never from news sites) are chosen by
 
 A photo is only offered when it is a real camera JPEG, not a graphic, logo, map or strip (`realPhoto`), and is wide enough to show. Its title must share a real word with a headline or caption (`sharesWord`). It must not be a person the story does not name (`otherPerson`), nor any person on a court or crime story. It must not be somewhere the story is not about (`shotElsewhere`, below). It must not be flagged, already on the page, or shown once before for that subject. Two stories never share a file.
 
-The model has 11 minutes an edition (`SEARCH_MINUTES` in `select.ts`), at about 6 seconds a call on GitHub's 4-core machines. That is roughly 45 stories an hour, so front-page stories fill first and the rest fill in over the following hours. If Ollama fails to start, the edition still publishes: held photos stay and new stories show artwork until the next edition.
+Each machine's model has 10 minutes an edition (`PICTURE_MINUTES` in `edition.yml`), at about 5–6 seconds a call on GitHub's 4-core machines. A story takes two calls, so the four machines look at roughly 200 stories an hour: front-page stories fill first and the rest fill in over the following hours. If Ollama fails to start, or a picture machine fails, the edition still publishes: held photos stay and those stories are tried again next edition.
 
 **Right place (owner, 11 Nov 2026: a US federal building appeared on an Australian story):** `shotElsewhere` in `src/images/place.ts` refuses a photo of a place when:
 - its camera position (from the file's GPS data on Commons) is abroad and the story isn't about abroad (World section, or names another country, the US or the UK);

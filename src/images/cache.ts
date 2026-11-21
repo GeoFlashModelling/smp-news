@@ -48,6 +48,15 @@ export class ImageCache {
     this.entries[key] = { value, checked: this.now.toISOString() };
   }
 
+  /** Takes in another machine's answers from this edition; the newer answer wins where both have one. */
+  async absorb(file: string): Promise<void> {
+    const other = await ImageCache.open(file, this.now);
+    for (const [key, entry] of Object.entries(other.entries)) {
+      const mine = this.entries[key];
+      if (!mine || mine.checked < entry.checked) this.entries[key] = entry;
+    }
+  }
+
   async save(): Promise<void> {
     await saveState(this.file, { version: RULES_VERSION, entries: this.entries });
   }

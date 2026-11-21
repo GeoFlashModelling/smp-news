@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mergePictureWork } from "../images/merge.js";
 import { parseFeed } from "../lib/feed-parse.js";
 import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
@@ -358,6 +362,33 @@ await check("the review list is front page first and skips a story with no photo
   const list = reviewList([front], [later, front, bareStory], NOW);
   assert.deepEqual(list.stories.map((story) => story.id), ["frontstory", "laterstory"]);
   assert.equal(list.stories[0]?.title, "Front");
+});
+
+await check("picture machines' work merges: each story's photo from its own machine, flags from any", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "smp-merge-"));
+  const base = emptyLibrary();
+  const at = "2026-11-21T12:00:00Z";
+  base.holding = { aaa: { subject: "Kerch Bridge", photo: bridge, at }, bbb: { subject: "the Earth", photo: earth, at } };
+  base.proven = { "kerch bridge": bridge };
+  await writeFile(join(dir, "base.json"), JSON.stringify(base));
+  // Machine 0 owns aaa: a flag there rejected the bridge and dropped the hold. Machine 1 owns bbb and still holds the Earth.
+  const zero: PhotoLibrary = structuredClone(base);
+  delete zero.holding.aaa;
+  delete zero.proven["kerch bridge"];
+  zero.rejected["kerch bridge"] = [fileKey(bridge.src)];
+  const one: PhotoLibrary = structuredClone(base);
+  delete one.holding.aaa;
+  for (const [n, lib, owned] of [[0, zero, ["aaa"]], [1, one, ["bbb"]]] as const) {
+    await mkdir(join(dir, "work", `shard-${n}`), { recursive: true });
+    await writeFile(join(dir, "work", `shard-${n}`, "photo-library.json"), JSON.stringify(lib));
+    await writeFile(join(dir, "work", `shard-${n}`, "result.json"), JSON.stringify({ owned, counts: { event: 1, broad: 0, elsewhere: 0 }, model: { calls: 2, ms: 1000 } }));
+  }
+  const shards = await mergePictureWork(join(dir, "work"), join(dir, "cache.json"), join(dir, "base.json"), NOW);
+  const merged = loadLibrary(JSON.parse(await readFile(join(dir, "base.json"), "utf8")));
+  assert.equal(shards.length, 2);
+  assert.deepEqual(Object.keys(merged.holding), ["bbb"]);
+  assert.equal(merged.proven["kerch bridge"], undefined);
+  assert.deepEqual(merged.rejected["kerch bridge"], [fileKey(bridge.src)]);
 });
 
 if (failed) {

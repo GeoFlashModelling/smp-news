@@ -27,6 +27,25 @@ const COMMONS_SEARCHES_PER_EDITION = 300;
 const OPENVERSE_SEARCHES_PER_EDITION = 60;
 const SEARCH_MINUTES = 11;
 const RETRY_NO_PICK_MS = 3 * 3_600_000;
+/** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
+const IN_FLIGHT = 2;
+
+export interface PictureOptions {
+  /** Front-page stories, which choose first. */
+  onFront?: Story[];
+  /** This machine's share of the stories (index of count), when several machines choose pictures at once. */
+  shard?: { index: number; count: number };
+  /** The model's time; 0 keeps held photos and death-story photos only. */
+  minutes?: number;
+}
+
+export interface PictureRun {
+  photos: Map<string, Photo>;
+  counts: PhotoCounts;
+  /** Stories this run was responsible for. */
+  owned: string[];
+  model: { calls: number; ms: number };
+}
 
 export interface PhotoCounts {
   /** Photos of the story's subject, place or thing. */
@@ -129,71 +148,86 @@ export async function selectPhotos(
   libraryFile: string,
   flagsFile: string,
   now: Date,
-  onFront: Story[] = [],
-): Promise<{ photos: Map<string, Photo>; counts: PhotoCounts }> {
+  options: PictureOptions = {},
+): Promise<PictureRun> {
+  const minutes = options.minutes ?? SEARCH_MINUTES;
+  const shards = options.shard?.count ?? 1;
   const cache = await ImageCache.open(searchCacheFile, now);
   const lib = await openLibrary(libraryFile);
   const photos = new Map<string, Photo>();
   const counts: PhotoCounts = { event: 0, broad: 0, elsewhere: 0 };
   const used = new Set<string>();
-  const budget: SearchBudget = { commons: COMMONS_SEARCHES_PER_EDITION, openverse: OPENVERSE_SEARCHES_PER_EDITION, until: Date.now() + SEARCH_MINUTES * 60_000 };
-  const model = pictureModel(SEARCH_MINUTES);
+  // Openverse allows few requests, so machines working at once share one edition's allowance.
+  const budget: SearchBudget = { commons: COMMONS_SEARCHES_PER_EDITION, openverse: Math.floor(OPENVERSE_SEARCHES_PER_EDITION / shards), until: Date.now() + minutes * 60_000 };
+  const model = pictureModel(minutes);
+  let owned: Story[] = [];
   try {
     const live = new Set(shown.map((story) => story.id));
     settle(lib, await readFlags(flagsFile), live, now, isPersonName);
-    const ordered: Story[] = [];
-    const seen = new Set<string>();
-    for (const story of [...onFront, ...shown]) {
-      if (!live.has(story.id) || seen.has(story.id)) continue;
-      seen.add(story.id);
-      ordered.push(story);
+    const ordered = [...new Map([...(options.onFront ?? []), ...shown].filter((s) => live.has(s.id)).map((s) => [s.id, s])).values()];
+    owned = options.shard ? ordered.filter((_, i) => i % shards === options.shard!.index) : ordered;
+    // Another machine's stories keep their held photos: this one must not take those files.
+    const mine = new Set(owned.map((s) => s.id));
+    for (const story of ordered) {
+      const held = lib.holding[story.id];
+      if (!mine.has(story.id) && held) used.add(fileKey(held.photo.src));
     }
 
-    for (const story of ordered) {
+    const choose = async (story: Story): Promise<void> => {
       const text = storyWords(story);
       const legal = isLegalRisk(story.items);
+      const take = (photo: Photo): boolean => {
+        // Checked again after every wait: the other story in flight may have taken the file meanwhile.
+        if (used.has(fileKey(photo.src))) return false;
+        photos.set(story.id, photo);
+        used.add(fileKey(photo.src));
+        return true;
+      };
       const held = lib.holding[story.id];
       if (held && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal)) {
-        photos.set(story.id, held.photo);
-        used.add(fileKey(held.photo.src));
-        counts.event++;
-        continue;
+        if (take(held.photo)) counts.event++;
+        return;
       }
       if (held) delete lib.holding[story.id];
 
       if (deathRoute(story) === "quiet") {
         const quiet = await quietDeath(story, lib, cache, now, used, legal);
-        if (quiet) {
-          photos.set(story.id, quiet.photo);
-          used.add(fileKey(quiet.photo.src));
+        if (quiet && take(quiet.photo)) {
           if (quiet.kind === "portrait") {
             keep(lib, story, quiet.subject, quiet.photo, true, now);
             counts.event++;
           } else counts.broad++;
-          continue;
+          return;
         }
       }
 
       const declined = cache.get<{ at: string; reports: number }>(`nopick:${story.id}`);
-      if (declined && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) continue;
-      const calls = model.calls;
+      if (declined && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) return;
       const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts);
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
-      if (!chosen && !model.down && model.calls > calls && Date.now() < model.until) cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length });
-      if (!chosen) continue;
+      if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length });
+      if (!chosen || chosen === "none") return;
       const person = chosen.photo.person === true || isPersonName(chosen.hint);
+      if (used.has(fileKey(chosen.photo.src))) return;
       const photo = keep(lib, story, chosen.hint, chosen.photo, person, now);
-      photos.set(story.id, photo);
-      used.add(fileKey(photo.src));
-      counts.event++;
+      if (take(photo)) counts.event++;
+    };
+
+    // Front-page stories start first; each worker takes the next story in reading order.
+    let next = 0;
+    const worker = async () => {
+      while (next < owned.length) await choose(owned[next++]!);
+    };
+    await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, owned.length) }, worker));
+    if (minutes > 0) {
+      const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
+      console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);
     }
-    const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
-    console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);
   } finally {
     await cache.save();
     await saveLibrary(libraryFile, lib);
   }
-  return { photos, counts };
+  return { photos, counts, owned: owned.map((s) => s.id), model: { calls: model.calls, ms: model.ms } };
 }
 
 function fits(photo: Photo, story: Story, text: string, legal: boolean): boolean {
@@ -254,7 +288,7 @@ export function namedPeople(story: Story): string[] {
 
 /**
  * The model writes the searches; the safe photos they find, and a named person's portrait when the story names them
- * and may show people, are put to the model, which picks one or none. Null when the model gave no answer.
+ * and may show people, are put to the model, which picks one or none ("none"). Null when the model gave no answer.
  */
 async function chooseByModel(
   story: Story,
@@ -266,7 +300,7 @@ async function chooseByModel(
   model: PictureModel,
   used: Set<string>,
   counts: PhotoCounts,
-): Promise<{ hint: string; photo: Photo } | null> {
+): Promise<{ hint: string; photo: Photo } | "none" | null> {
   const told = storyForModel(story);
   if (!told) return null;
   const searches = await pictureSearches(model, told);
@@ -281,7 +315,7 @@ async function chooseByModel(
   );
   const pick = await pickPhoto(model, told, offered.map((o) => o.photo));
   if (pick === null) return null;
-  return pick > 0 ? offered[pick - 1]! : null;
+  return pick > 0 ? offered[pick - 1]! : "none";
 }
 
 const PLAIN = new Set(["with", "from", "that", "this", "they", "their", "there", "into", "over", "under", "after", "before", "about", "photo", "image", "view", "near", "side", "front", "main", "first", "last", "year", "years", "new", "old"]);
