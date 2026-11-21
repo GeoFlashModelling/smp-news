@@ -18,14 +18,18 @@ const ABOUT_SHOWN = 90;
 export interface PictureModel {
   /** No new model calls after this time (ms since 1970). */
   until: number;
-  /** Set once the server fails to answer, so the edition stops waiting on it. */
+  /** Set once the server fails to answer several times running, so the edition stops waiting on it. */
   down: boolean;
+  /** Failed calls in a row. A slow first load times out the calls in flight, then the model answers. */
+  failures: number;
   calls: number;
   ms: number;
 }
 
+const FAILURES_BEFORE_DOWN = 3;
+
 export function pictureModel(minutes: number): PictureModel {
-  return { until: Date.now() + minutes * 60_000, down: false, calls: 0, ms: 0 };
+  return { until: Date.now() + minutes * 60_000, down: false, failures: 0, calls: 0, ms: 0 };
 }
 
 /** The story as the model may read it: the written headline, then reports from outlets that allow AI use. */
@@ -53,10 +57,12 @@ async function ask<T>(model: PictureModel, prompt: string, schema: object): Prom
     });
     if (!res.ok) throw new Error(`Ollama ${res.status}`);
     const body = (await res.json()) as { response?: string };
-    return JSON.parse(body.response ?? "") as T;
+    const answer = JSON.parse(body.response ?? "") as T;
+    model.failures = 0;
+    return answer;
   } catch (err) {
     console.log(`Picture model unavailable: ${err instanceof Error ? err.message : err}`);
-    model.down = true;
+    if (++model.failures >= FAILURES_BEFORE_DOWN) model.down = true;
     return null;
   } finally {
     model.ms += Date.now() - started;

@@ -22,6 +22,7 @@ import {
   type PhotoLibrary,
 } from "./library.js";
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
+import { photoScores } from "./clip.js";
 import { entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
@@ -41,6 +42,8 @@ export interface PictureOptions {
   shard?: { index: number; count: number };
   /** The model's time; 0 keeps held photos and death-story photos only. */
   minutes?: number;
+  /** Record every photo weighed (`trace.seen`), for measuring. */
+  detail?: boolean;
 }
 
 export interface PictureRun {
@@ -56,6 +59,8 @@ export interface PictureRun {
 export interface PictureTrace {
   why: Record<string, string>;
   lost: Record<string, number>;
+  /** With `detail`: every photo weighed for each story, and why it was refused ("" when offered to the model). */
+  seen?: Record<string, { photo: Photo; refused: string }[]>;
 }
 
 export interface PhotoCounts {
@@ -181,7 +186,7 @@ export async function selectPhotos(
   const model = pictureModel(minutes);
   const eye = minutes > 0 ? looker() : null;
   const front = new Set((options.onFront ?? []).map((s) => s.id));
-  const trace: PictureTrace = { why: {}, lost: {} };
+  const trace: PictureTrace = { why: {}, lost: {}, ...(options.detail ? { seen: {} } : {}) };
   const lose = (reason: string) => (trace.lost[reason] = (trace.lost[reason] ?? 0) + 1);
   let owned: Story[] = [];
   try {
@@ -201,6 +206,8 @@ export async function selectPhotos(
       const text = storyWords(story);
       const legal = isLegalRisk(story.items);
       const why = (reason: string) => (trace.why[story.id] = reason);
+      const seen: { photo: Photo; refused: string }[] | null = trace.seen ? (trace.seen[story.id] = []) : null;
+      const note = (photo: Photo, refused: string) => seen?.push({ photo, refused });
       const take = (photo: Photo): boolean => {
         // Checked again after every wait: the other story in flight may have taken the file meanwhile.
         if (used.has(fileKey(photo.src))) {
@@ -241,7 +248,7 @@ export async function selectPhotos(
         why("none: waiting after an earlier none");
         return;
       }
-      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose, now);
+      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose, note, now);
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
       if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length, picker: PICKER });
       if (!chosen || chosen === "none") return;
@@ -307,6 +314,16 @@ const PICKS_CHECKED = 2;
 const PEOPLE_OFFERED = 2;
 /** A person's portrait is offered when two reports, or the written headline, name them. */
 const PERSON_MENTIONS = 2;
+/**
+ * A named photo taken without the model's pick must match the story's first line at least this well (CLIP cosine).
+ * Measured 21 Nov on 126 front-page stories: right subjects 0.21–0.33 (Bayer's own photo 0.19), wrong matches below
+ * 0.20 (Cummins the engine maker on a cricket story, Myer on a David Jones story, a state's map).
+ */
+const NAMED_MATCH = 0.2;
+
+function firstLine(told: string): string {
+  return told.split("\n")[0]!.replace(/^- /, "");
+}
 
 /** Capitalised words the model put in a search must be in the story: "Debenhams" is not David Jones. */
 export function groundedSearch(search: string, text: string): boolean {
@@ -367,25 +384,43 @@ async function chooseByModel(
   looked: (photo: Photo) => Promise<boolean>,
   why: (reason: string) => void,
   lose: (reason: string) => void,
+  note: (photo: Photo, refused: string) => void,
   now: Date,
 ): Promise<{ hint: string; photo: Photo; by: "model" | "name" } | "none" | null> {
   const careful = legal || isDeathStory(story);
   const { photos: named, broad } = await namedCandidates(story, careful, cache, now);
   const fitting = (photo: Photo) => {
-    if (lookedWrong(cache, story.id, photo)) {
-      lose("photo: refused by the photo check before");
-      return false;
-    }
-    return accept(photo, story, text, legal, counts, lose);
+    let refused = "";
+    const tell = (reason: string) => {
+      refused = reason;
+      lose(reason);
+    };
+    const ok = lookedWrong(cache, story.id, photo) ? (tell("photo: refused by the photo check before"), false) : accept(photo, story, text, legal, counts, tell);
+    note(photo, refused);
+    return ok;
   };
-  const byName = async (reason: string) => {
-    const hints = [...named.keys()].filter((hint) => !broad.has(hint));
-    const offered = await gatherCandidates(hints, lib, async (hint) => [named.get(hint)!], fitting, used, lose);
-    for (const o of offered) if (await looked(o.photo)) return { ...o, by: "name" as const };
+  const told = storyForModel(story);
+  /**
+   * The photo of something the story names, when the model would not pick: the one whose pixels best match the
+   * story's first line (`clip.ts`), and none that match it poorly. Without words to compare, whole states and
+   * countries are left out and the first fitting photo is taken.
+   */
+  const bestNamed = async (offered: { hint: string; photo: Photo }[], reason: string) => {
+    let order = offered.filter((o) => o.photo.entity && (told || !broad.has(o.hint)));
+    const scores = told && order.length ? await photoScores(firstLine(told), order.map((o) => o.photo.src)) : null;
+    if (scores) {
+      const scored = order.map((o, i) => ({ o, score: scores[i] ?? null }));
+      for (const s of scored) if (s.score === null || s.score < NAMED_MATCH) lose("photo: named photo does not look like the story");
+      order = scored.filter((s) => s.score !== null && s.score >= NAMED_MATCH).sort((a, b) => b.score! - a.score!).map((s) => s.o);
+    } else if (told) order = order.filter((o) => !broad.has(o.hint));
+    for (const o of order) if (await looked(o.photo)) return { ...o, by: "name" as const };
     why(reason);
     return null;
   };
-  const told = storyForModel(story);
+  const byName = async (reason: string) => {
+    const hints = [...named.keys()].filter((hint) => told || !broad.has(hint));
+    return bestNamed(await gatherCandidates(hints, lib, async (hint) => [named.get(hint)!], fitting, used, lose), reason);
+  };
   if (!told) return byName("none: no outlet lets AI read it, and nothing it names has a fitting photo");
   const searches = await pictureSearches(model, told);
   if (!searches) return byName("none: the model gave no searches (time up or unavailable)");
@@ -413,20 +448,14 @@ async function chooseByModel(
   // A pick the photo check refuses is taken out and the model picks again from the rest.
   for (let tries = 0; tries < PICKS_CHECKED && offered.length; tries++) {
     const pick = await pickPhoto(model, told, offered.map((o) => o.photo));
-    if (pick === null) {
-      why("none: the model gave no pick (time up or unavailable)");
-      return null;
-    }
-    if (pick === 0) {
-      why(`none: the model said none of ${offered.length}`);
-      return "none";
-    }
+    if (pick === null) return bestNamed(offered, "none: the model gave no pick (time up or unavailable)");
+    // The model reads only file names and is cautious: a photo of something the story names may still stand.
+    if (pick === 0) return (await bestNamed(offered, `none: the model said none of ${offered.length}`)) ?? "none";
     const chosen = offered[pick - 1]!;
     if (await looked(chosen.photo)) return { ...chosen, by: "model" };
     offered.splice(pick - 1, 1);
   }
-  why("none: the photo check refused the picks");
-  return "none";
+  return (await bestNamed(offered, "none: the photo check refused the picks")) ?? "none";
 }
 
 const PLAIN = new Set(["with", "from", "that", "this", "they", "their", "there", "into", "over", "under", "after", "before", "about", "photo", "image", "view", "near", "side", "front", "main", "first", "last", "year", "years", "new", "old"]);

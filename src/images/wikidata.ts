@@ -55,6 +55,7 @@ const NOT_A_SUBJECT = new Set([
   "Q4167410", "Q101352", "Q202444", "Q12308941", "Q11879590", "Q3409032", "Q3863", "Q16521", "Q13406463", "Q13442814",
   "Q15632617", "Q95074", "Q4167836", "Q22808320", "Q34770", "Q1288568", "Q33742", "Q41710", "Q2472587", "Q8192",
   "Q47150325", "Q47018901", "Q41825", "Q577", "Q12737077", "Q1445650", "Q1197685", "Q15275719", "Q132241", "Q3186692",
+  "Q9174", "Q1189816",
 ]);
 /** States, countries, continents: a satellite view says nothing about the story, so they are offered last. */
 const BROAD = /^(state|territory|federal territory|country|island country|sovereign state|continent|province|region|terrestrial continent)\b/i;

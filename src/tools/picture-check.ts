@@ -117,7 +117,11 @@ async function replay(folder: string, stories: Story[], homepage: Story[], now: 
   const chosen = flag("all") ? shownStories(stories) : homepage;
   const minutes = Number(option("minutes") ?? 30);
   console.log(`Replay ${round}: choosing for ${chosen.length} stories with ${PICTURE_MODEL}, up to ${minutes} minutes…`);
-  const run = await selectPhotos(chosen, cacheFile, libraryFile, resolve("flags/photo-flags.json"), now, { onFront: homepage, minutes });
+  const run = await selectPhotos(chosen, cacheFile, libraryFile, resolve("flags/photo-flags.json"), now, { onFront: homepage, minutes, detail: true });
+  // Every photo weighed per story, with the story's headline, for scoring experiments.
+  const seen = Object.entries(run.trace.seen ?? {}).map(([id, photos]) => ({ id, headline: chosen.find((s) => s.id === id)?.writeup?.summary?.headline, why: run.trace.why[id], photos }));
+  await writeFile(join(work, "seen.json"), JSON.stringify(seen));
+  delete run.trace.seen;
   const outcomes = new Map<string, Outcome>();
   for (const story of chosen) {
     outcomes.set(story.id, { story, photo: run.photos.get(story.id), why: run.trace.why[story.id] ?? "none: not reached in the time" });

@@ -117,6 +117,11 @@ jobs:
             sleep 20
           done
           exit 1
+      # The photo-matching model (src/images/clip.ts, about 150 MB). Kept between runs so it is not downloaded again.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/models
+          key: clip-vit-base-patch32-q8
       # The picture model (src/images/ollama.ts): a small open model run on this machine by Ollama, free, nothing sent
       # elsewhere. Its files (about 3.4 GB) are kept between runs. If any of this fails the edition still runs, and
       # stories without a photo wait for the next edition.
