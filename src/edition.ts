@@ -8,6 +8,7 @@ import { isLocal, loadSources, type Source } from "./config/sources.js";
 import { mergePictureWork, SHARD_FILES, traceSummary, type PictureShard } from "./images/merge.js";
 import { PICTURE_MODEL } from "./images/ollama.js";
 import { selectPhotos, type PictureOptions } from "./images/select.js";
+import { keepApart, loadApart, saveApart, splitApart } from "./lib/apart.js";
 import { applyBlocklist, loadBlocklist } from "./lib/blocklist.js";
 import { groupReports } from "./lib/embed-merge.js";
 import { loadFacts } from "./lib/facts.js";
@@ -74,7 +75,10 @@ async function buildEdition(sources: Source[], started: number): Promise<{ now: 
   const failed = feeds.filter((f) => !f.ok);
   const items = applyBlocklist(normalise(feeds, bySource, now), await loadBlocklist());
   const grouped = await groupReports(items);
-  const stories = buildStories(grouped.clusters, now);
+  const apart = await loadApart(resolve(process.env.APART_STATE ?? ".cache/apart.json"), now);
+  const separated = splitApart(grouped.clusters, apart);
+  if (separated.split) grouped.note += `; ${separated.split} mixed stories split`;
+  const stories = buildStories(separated.clusters, now);
   await keepStoryIds(stories, resolve(process.env.STORY_IDS ?? ".cache/stories.json"), now);
   const multi = stories.filter((s) => s.independent >= 2);
   let writeups: Map<string, StoryWriteup> | null = null;
@@ -90,6 +94,9 @@ async function buildEdition(sources: Source[], started: number): Promise<{ now: 
     const important = new Set([...front.top, ...slots].map((s) => s.id));
     const result = await summariseStories(shownStories(stories), important, resolve(process.env.SUMMARY_STATE ?? ".cache/summaries.json"), now);
     writeups = result.writeups;
+    for (const keys of result.mixed) keepApart(apart, keys, now);
+    if (result.mixed.length) console.log(`The writer found ${result.mixed.length} mixed stories; their reports are kept apart from the next edition.`);
+    await saveApart(apart);
     const c = result.counts;
     for (const story of stories) {
       story.writeup = writeups.get(story.id);

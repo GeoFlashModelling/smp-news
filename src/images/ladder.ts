@@ -3,6 +3,7 @@ import { USER_AGENT } from "../lib/http.js";
 import type { Story } from "../lib/stories.js";
 import type { ImageCache } from "./cache.js";
 import { photoScores } from "./clip.js";
+import { violentDeath } from "./death.js";
 import { policeOf } from "./standin.js";
 import { isBroad, type Entity } from "./wikidata.js";
 import { findFiles, notAPhotoFile, type Photo } from "./wikimedia.js";
@@ -22,6 +23,8 @@ export interface Pool {
   categories: string[];
   /** What CLIP must see in the photo. */
   looks: string;
+  /** What the photo must look like less than `looks`, besides a portrait, map, page of text or old photograph. */
+  avoid?: string[];
 }
 
 interface Topic {
@@ -29,6 +32,17 @@ interface Topic {
   words: RegExp;
   categories: string[];
   looks: string;
+  /** Its photos are of buildings (a hospital, a cinema): "the outside of a building" is not a wrong photo for it. */
+  building?: boolean;
+}
+
+/** A pool of things, not buildings: a building's outside is a wrong photo (an alumina refinery among data centres). */
+const NOT_A_BUILDING = ["a photo of the outside of a building"];
+/** A place's views, not an event in it (police at a rally among Timor-Leste's photos). */
+const NOT_AN_EVENT = ["a crowd of people", "police officers", "people at a protest or rally"];
+
+function topicPool(t: Topic): Pool {
+  return { subject: t.subject, categories: t.categories, looks: t.looks, ...(t.building ? {} : { avoid: NOT_A_BUILDING }) };
 }
 
 /** Sport first: "Swans prepare for AFLW final" is a football story before it is a Sydney one. */
@@ -36,7 +50,7 @@ const TOPICS: Topic[] = [
   { subject: "Australian rules football", words: /\b(AFLW?|footy|Brownlow)\b/, categories: ["Australian rules football matches", "Melbourne Cricket Ground"], looks: "a photo of an Australian rules football match" },
   { subject: "Rugby league", words: /\b(NRLW?|rugby league|State of Origin)\b/i, categories: ["Rugby league matches"], looks: "a photo of a rugby match" },
   { subject: "Rugby union", words: /\b(rugby|Wallabies|Wallaroos|All Blacks|Super Rugby)\b/i, categories: ["Rugby union matches"], looks: "a photo of a rugby match" },
-  { subject: "Cricket", words: /\b(cricket|Ashes|Big Bash|BBL|WBBL|wickets?|Sheffield Shield)\b/i, categories: ["Test cricket", "Cricket matches", "Melbourne Cricket Ground"], looks: "a photo of a cricket match" },
+  { subject: "Cricket", words: /\b(cricket(ers?)?|Ashes|Big Bash|BBL|WBBL|wickets?|Sheffield Shield|T20I?s?|ODIs?|Test (match|series|squad|side|captain|tour)|bowl(ers?|ing)|batters?|batsm[ae]n|innings|sandpaper|Baggy Green|SCG|Gabba|WACA)\b/i, categories: ["Test cricket", "Cricket matches", "Melbourne Cricket Ground"], looks: "a photo of a cricket match" },
   { subject: "Football", words: /\b(soccer|A-League|Socceroos|Matildas|Premier League|FIFA|World Cup|Champions League)\b/i, categories: ["Association football matches"], looks: "a photo of a soccer match" },
   { subject: "Tennis", words: /\b(tennis|ATP|WTA|Wimbledon|Australian Open|US Open|Roland Garros)\b/i, categories: ["Tennis courts", "Tennis matches"], looks: "a photo of a tennis court" },
   { subject: "Golf", words: /\b(golf(er)?|PGA|LIV)\b/i, categories: ["Golf courses in Australia"], looks: "a photo of a golf course" },
@@ -47,48 +61,77 @@ const TOPICS: Topic[] = [
   { subject: "Cycling", words: /\b(cycling|cyclists?|Tour de France)\b/i, categories: ["Road bicycle racing"], looks: "a photo of a bicycle race" },
   { subject: "Swimming", words: /\b(swimm(ing|ers?))\b/i, categories: ["Swimming competitions"], looks: "a photo of a swimming race" },
   { subject: "Olympic Games", words: /\b(Olympics?|Olympians?|Paralympics?|Paralympians?|Commonwealth Games)\b/i, categories: ["Olympic stadiums"], looks: "a photo of a sports stadium" },
+  { subject: "Elections", words: /\b(elections?|by-elections?|polling (booths?|places?|day|stations?)|ballots?|voters?|how-to-vote|democracy sausages?|campaign trail)\b/i, categories: ["Democracy sausages", "Ballot boxes", "Polling stations"], looks: "a photo of a ballot box or a polling place" },
   { subject: "Artificial intelligence", words: /\b(AI|A\.I\.|[Aa]rtificial [Ii]ntelligence|[Cc]hatbots?|ChatGPT|OpenAI|Anthropic|[Mm]achine learning|Nvidia|[Ss]emiconductors?|[Cc]hipmakers?|[Dd]ata cent(re|er)s?)\b/, categories: ["Data centers", "Server rooms"], looks: "a photo of computer servers in a data centre" },
   { subject: "Technology", words: /\b(tech|technology|software|smartphones?|iPhone|Apple|Google|Microsoft|Meta|cyber ?(attack|security)|hackers?|hacked|data breach(es)?)\b/i, categories: ["Computer hardware"], looks: "a photo of computers or electronics" },
   { subject: "Video games", words: /\b(video games?|gaming|gamers?|PlayStation|Xbox|Nintendo|Grand Theft Auto|GTA)\b/i, categories: ["Game controllers"], looks: "a photo of a video game controller" },
-  { subject: "Space", words: /\b(NASA|SpaceX|rockets?|astronauts?|space station|ISS|satellites?|spacecraft)\b/i, categories: ["Rocket launches"], looks: "a photo of a rocket launch" },
-  { subject: "Share market", words: /\b(ASX|shares?|stocks?|sharemarket|share market|Wall Street|S&P|Dow|Nasdaq|investors?|IPO|initial public offering|listing)\b/i, categories: ["Stock exchanges", "New York Stock Exchange", "Australian Securities Exchange"], looks: "a photo of a stock exchange" },
+  { subject: "Space", words: /\b(NASA|SpaceX|rockets?|astronauts?|space station|ISS|satellites?|spacecraft|space (agency|industry|program|mission|flight|launch|podcast)|in space|outer space)\b/i, categories: ["Rocket launches"], looks: "a photo of a rocket launch" },
+  { subject: "Astronomy", words: /\b(astronom(y|ers?|ical)|telescopes?|planets?|galax(y|ies)|black holes?|comets?|asteroids?|supernovae?|observator(y|ies)|neutron stars?|star system|solar system)\b/i, categories: ["Observatories in Australia", "Telescopes"], looks: "a photo of an observatory or a telescope", building: true },
+  { subject: "Share market", words: /\b(ASX|shares?|stocks?|sharemarket|share market|Wall Street|S&P|Dow|Nasdaq|investors?|IPO|initial public offering|listing)\b/i, categories: ["Stock exchanges", "New York Stock Exchange", "Australian Securities Exchange"], looks: "a photo of a stock exchange", building: true },
   { subject: "Cryptocurrency", words: /\b(bitcoin|crypto(currency|currencies)?|blockchain)\b/i, categories: ["Bitcoin"], looks: "a photo of bitcoin coins" },
-  { subject: "Economy", words: /\b(interest rates?|Reserve Bank|RBA|inflation|economy|economic|recession|GDP|cost of living|Treasurer|tax(es)?|budget|banks?)\b/i, categories: ["Banknotes of Australia", "Reserve Bank of Australia"], looks: "a photo of money" },
-  { subject: "Housing", words: /\b(housing|house prices?|property|rents?|renters|rental|mortgages?|home ?owners?|real estate|homelessness|homes)\b/i, categories: ["Houses in Australia"], looks: "a photo of houses" },
-  { subject: "Retail", words: /\b(retail(ers?)?|shoppers?|shopping|supermarkets?|Coles|Woolworths|Aldi|grocer(y|ies)|consumers?)\b/i, categories: ["Supermarket shelves", "Supermarkets in Australia"], looks: "a photo of a supermarket" },
+  { subject: "Economy", words: /\b(interest rates?|Reserve Bank|RBA|inflation|economy|economic|recession|GDP|cost of living|Treasurer|tax(es)?|budget|banks?)\b/i, categories: ["Money", "Australian dollar", "Coins of Australia", "Reserve Bank of Australia"], looks: "a photo of money" },
+  { subject: "Housing", words: /\b(housing|house prices?|property|rents?|renters|rental|mortgages?|home ?owners?|real estate|homelessness|homes)\b/i, categories: ["Houses in Australia"], looks: "a photo of houses", building: true },
+  { subject: "Retail", words: /\b(retail(ers?)?|shoppers?|shopping|supermarkets?|Coles|Woolworths|Aldi|grocer(y|ies)|consumers?)\b/i, categories: ["Supermarket shelves", "Supermarkets in Australia"], looks: "a photo of a supermarket", building: true },
   { subject: "Work", words: /\b(jobs?|workers?|workplace|unemployment|wages?|unions?|industrial action|employ(ers?|ees?|ment)|workforce)\b/i, categories: ["Construction workers"], looks: "a photo of people at work" },
   { subject: "Mining", words: /\b(mining|miners?|mines?|iron ore|lithium|coal|BHP|Rio Tinto|Fortescue|critical minerals)\b/i, categories: ["Mining in Australia", "Mines in Australia"], looks: "a photo of a mine" },
-  { subject: "Energy", words: /\b(energy|electricity|power (prices|bills?|grid|stations?|network)|renewables?|solar|wind farms?|batter(y|ies)|hydrogen|transmission lines?|blackouts?|nuclear)\b/i, categories: ["Electricity pylons", "Wind farms in Australia", "Solar panels"], looks: "a photo of power lines, wind turbines or solar panels" },
+  { subject: "Energy", words: /\b(energy|electricity|power (prices|bills?|grid|stations?|network)|renewables?|solar|wind farms?|batter(y|ies)|hydrogen|transmission lines?|blackouts?|nuclear (power|energy|plants?|reactors?))\b/i, categories: ["Electricity pylons", "Wind farms in Australia", "Solar panels"], looks: "a photo of power lines, wind turbines or solar panels" },
   { subject: "Oil and gas", words: /\b(oil|petrol|fuel|OPEC|crude|LNG|gas (prices|supply|field|project))\b/i, categories: ["Oil refineries"], looks: "a photo of an oil refinery" },
   { subject: "Farming", words: /\b(farm(s|ers?|ing)?|agricultur(e|al)|ag|crops?|harvest|livestock|cattle|sheep|wheat|grain|dairy|graziers?|biosecurity)\b/i, categories: ["Agriculture in Australia", "Farms in Australia", "Wheat fields"], looks: "a photo of farmland" },
   { subject: "Climate", words: /\b(climate|emissions|carbon|net zero|global warming|COP\d*)\b/i, categories: ["Solar panels", "Wind farms in Australia"], looks: "a photo of solar panels or wind turbines" },
-  { subject: "Bushfire", words: /\b(bush ?fires?|wildfires?|grass fires?|fire danger|fire ban|blazes?|firefighters?|backburning)\b/i, categories: ["Bushfires in Australia"], looks: "a photo of a bushfire" },
+  { subject: "Earthquake", words: /\b(earthquakes?|quakes?|tremors?|seismic|aftershocks?|tsunamis?)\b/i, categories: ["Seismometers", "Seismographs"], looks: "a photo of a seismometer or a seismograph" },
+  { subject: "Bushfire", words: /\b(bush ?fires?|wildfires?|grass fires?|fire danger|fire ban|blazes?|firefighters?|backburning)\b/i, categories: ["2019–20 Australian bushfire season", "Bushfires in New South Wales", "Bushfires in Australia"], looks: "a photo of a bushfire" },
   { subject: "Flood", words: /\b(floods?|flooding|flash flood|floodwaters?)\b/i, categories: ["Floods in Australia"], looks: "a photo of a flood" },
   { subject: "Storm", words: /\b(storms?|thunderstorms?|cyclones?|hail|lightning|severe weather|weather warning|heatwaves?|heat wave|rainfall|downpour|Bureau of Meteorology|BOM)\b/i, categories: ["Thunderstorms", "Cumulonimbus clouds"], looks: "a photo of storm clouds" },
   { subject: "Drought", words: /\b(drought|dry spell|water restrictions)\b/i, categories: ["Drought"], looks: "a photo of dry land" },
-  { subject: "Health", words: /\b(hospitals?|health|patients?|doctors?|nurses?|surgery|surgeons?|medical|medicine|disease|virus|vaccines?|cancer|GPs?|Medicare|emergency department|ambulances?|paramedics?|Ebola|births?)\b/i, categories: ["Hospitals", "Ambulances in Australia"], looks: "a photo of a hospital or an ambulance" },
+  { subject: "Health", words: /\b(hospitals?|health|patients?|doctors?|nurses?|surgery|surgeons?|medical|medicine|disease|virus|vaccines?|cancer|GPs?|Medicare|emergency department|ambulances?|paramedics?|Ebola|births?|freebirth(s|ing)?|midwi(fe|ves)|maternity|pregnan(t|cy)|cholesterol|gene therapy|clinical trials?|human trials?)\b/i, categories: ["Hospitals", "Ambulances in Australia"], looks: "a photo of a hospital or an ambulance", building: true },
   { subject: "Science", words: /\b(scientists?|researchers?|research|study|studies|discovery|laborator(y|ies)|CSIRO|mathematic(s|ians?)|proof)\b/i, categories: ["Laboratories"], looks: "a photo of a science laboratory" },
-  { subject: "Education", words: /\b(schools?|students?|teachers?|education|classrooms?|principals?|NAPLAN|universit(y|ies)|TAFE|campus|college)\b/i, categories: ["Classrooms", "Schools in Australia", "Universities"], looks: "a photo of a school or university" },
-  { subject: "Air travel", words: /\b(airlines?|flights?|airports?|Qantas|Jetstar|Virgin Australia|aviation|aircraft|planes?|passengers?|airspace)\b/i, categories: ["Qantas", "Airliners"], looks: "a photo of a passenger airliner" },
-  { subject: "Rail", words: /\b(trains?|rail(way)?|metro|trams?|light rail)\b/i, categories: ["Rail transport in Australia"], looks: "a photo of a train" },
+  { subject: "Education", words: /\b(schools?|students?|teachers?|education|classrooms?|principals?|NAPLAN|universit(y|ies)|TAFE|campus|college)\b/i, categories: ["Classrooms", "Schools in Australia", "Universities"], looks: "a photo of a school or university", building: true },
+  { subject: "Air travel", words: /\b(airlines?|flights?|airports?|Qantas|Jetstar|Virgin Australia|aviation|aircraft|planes?|passengers?|airspace)\b/i, categories: ["Sydney Airport", "Melbourne Airport", "Qantas", "Airliners"], looks: "a photo of a passenger airliner or an airport", building: true },
+  { subject: "Rail", words: /\b(railways?|rail (line|lines|network|services?|link|freight|corridor|crossing)|light rail|metro|trams?|train (line|lines|station|stations|services?|network|drivers?|passengers|crash)|derail(ed|ment)|(commuter|freight|passenger|bullet|high-speed) trains?)\b/i, categories: ["Rail transport in Australia"], looks: "a photo of a train" },
   { subject: "Shipping", words: /\b(ports?|shipping|cargo|container ships?|freight|exports?|imports?|tariffs?|trade deals?)\b/i, categories: ["Container terminals", "Container ships"], looks: "a photo of a container port or ship" },
   { subject: "Roads", words: /\b(roads?|traffic|highways?|motorways?|freeways?|motorists?|tolls?|speed cameras?|boat ramp)\b/i, categories: ["Roads in Australia"], looks: "a photo of a road" },
   { subject: "Cars", words: /\b(EVs?|electric vehicles?|car ?makers?|Tesla|Toyota|BYD|Hyundai|Honda|Ford|Mazda|Kia|carmaker|new car|car review|SUV|ute|recalls?)\b/i, categories: ["Automobiles in Australia"], looks: "a photo of a car" },
   { subject: "Defence", words: /\b(defen[cs]e force|ADF|military|army|navy|air force|troops|soldiers|submarines?|AUKUS|warships?|frigates?)\b/i, categories: ["Ships of the Royal Australian Navy"], looks: "a photo of a navy ship" },
-  { subject: "Courts", words: /\b(courts?|judges?|trials?|inquests?|lawsuits?|sued|suing|tribunal|jury|appeal|class action|magistrates?|convict(ed|ion))\b/i, categories: ["Courthouses"], looks: "a photo of a courthouse building" },
-  { subject: "Film", words: /\b(films?|movies?|cinemas?|box office|Oscars?|Hollywood|actors?|actress)\b/i, categories: ["Cinemas in Australia", "Cinemas in Sydney", "Cinemas in Melbourne"], looks: "a photo of a cinema" },
+  { subject: "Film", words: /\b(films?|movies?|cinemas?|box office|Oscars?|Hollywood|actors?|actress)\b/i, categories: ["Cinemas in Australia", "Cinemas in Sydney", "Cinemas in Melbourne"], looks: "a photo of a cinema", building: true },
+  { subject: "Performing arts", words: /\b(ballet|ballerinas?|dancers?|dance (company|troupe|show)|line dancing|theatre|theater|opera|musicals?|orchestras?|symphony|stage show|Broadway|West End)\b/i, categories: ["Ballet performances", "Theatres in Sydney"], looks: "a photo of a stage performance or a theatre", building: true },
   { subject: "Music", words: /\b(music|concerts?|albums?|singers?|bands?|rappers?|festival|Grammys?|ARIA)\b/i, categories: ["Concerts"], looks: "a photo of a concert stage" },
-  { subject: "Television", words: /\b(TV|television|streaming|Netflix|Foxtel|Binge|reality show|series|season)\b/i, categories: ["Television cameras"], looks: "a photo of a television camera" },
-  { subject: "Books and art", words: /\b(books?|novels?|authors?|writers?|publish(er|ing)|librar(y|ies)|literary|painting|artists?|gallery|auction|museum)\b/i, categories: ["Libraries in Australia"], looks: "a photo of books or a library" },
-  { subject: "Food", words: /\b(food|restaurants?|chefs?|cafes?|coffee|recipes?|dining|wine|beer|strawberr(y|ies))\b/i, categories: ["Restaurants in Australia", "Food"], looks: "a photo of food" },
+  { subject: "Television", words: /\b(TV|television|streaming|Netflix|Foxtel|Binge|reality show|sitcom|episodes?|showrunner|renewed for (a )?(second|third|fourth|fifth|new) season)\b/i, categories: ["Television cameras"], looks: "a photo of a television camera" },
+  { subject: "Books and art", words: /\b(books?|novels?|authors?|writers?|publish(er|ing)|librar(y|ies)|literary|painting|artists?|gallery|auction|museum)\b/i, categories: ["Bookshelves", "Art Gallery of New South Wales", "National Gallery of Victoria", "Bookshops in Australia"], looks: "a photo of books, a bookshop or an art gallery", building: true },
+  { subject: "Food", words: /\b(food|restaurants?|chefs?|cafes?|coffee|recipes?|dining|wine|beer|strawberr(y|ies))\b/i, categories: ["Fruit and vegetable markets", "Queen Victoria Market", "Cafés in Melbourne", "Food markets"], looks: "a photo of food or a food market" },
   { subject: "Wildlife", words: /\b(wildlife|koalas?|kangaroos?|sharks?|whales?|dolphins?|crocodiles?|snakes?|birds?|species|endangered|animals?|zoo|lions?|insects?)\b/i, categories: ["Animals of Australia", "Kangaroos"], looks: "a photo of an animal" },
-  { subject: "Coast", words: /\b(beach(es)?|surf(ing|ers?)?|reef|ocean|coast(al|line)?|lifesavers?)\b/i, categories: ["Beaches of Australia"], looks: "a photo of a beach" },
+  { subject: "Coast", words: /\b(beach(es)?|surf(ing|ers?)?|reef|ocean|coast(al|line)?|lifesavers?|schoolies)\b/i, categories: ["Beaches of Australia"], looks: "a photo of a beach" },
   { subject: "Tourism", words: /\b(tourism|tourists?|travel(lers?)?|holidays?|cruise)\b/i, categories: ["Tourists"], looks: "a photo of tourists" },
 ];
 
 /** Politics: the parliament of the state the story is about, else Parliament House in Canberra. */
 const POLITICS = /\b(parliament|government|ministers?|premier|MPs?|senate|senators?|legislation|legislative|bill|elections?|polls?|polling|voters?|vote|campaign|Labor|Liberals?|Coalition|Greens|One Nation|Nationals|Teals?|opposition|Prime Minister|PM|Albanese|cabinet)\b/i;
 const FEDERAL = /\b(federal|Canberra|Albanese|Prime Minister|PM|senate|senators?|Commonwealth)\b/i;
+/** A state's politics: its parliament, never Canberra's; no parliament when the story doesn't say which state. */
+const STATE_POLITICS = /\b(premiers?|state (election|government|parliament|budget|MPs?|Labor|Liberals?))\b/i;
+/** About the whole country: Australia's landscapes, not the state of the outlet that filed it. */
+const NATIONAL = /\b(Australia-wide|nationwide|across (the )?(country|nation|Australia)|every state|national (rallies|protests?|strikes?|day of action))\b/i;
+
+/**
+ * Courts of the story's own state or New Zealand: a foreign courthouse (North Carolina, Panama) would put an
+ * Australian story somewhere else. A story elsewhere gets no court.
+ */
+const COURT_WORDS = /\b(courts?|courthouses?|judges?|(?<!(clinical|human|drug|medical|vaccine|field) )trials?|inquests?|coroners?|lawsuits?|sued|suing|tribunal|jury|class action|magistrates?|convict(ed|ion)|sentenced|pleaded guilty|acquitted)\b/i;
+const COURTS: Record<string, { subject: string; categories: string[] }> = {
+  WA: { subject: "Courts, Western Australia", categories: ["Court houses in Western Australia"] },
+  NSW: { subject: "Courts, New South Wales", categories: ["Court houses in New South Wales"] },
+  VIC: { subject: "Courts, Victoria", categories: ["Supreme Court of Victoria", "Flemington Court House", "Bairnsdale Court House", "Warrnambool Court House"] },
+  QLD: { subject: "Courts, Queensland", categories: ["Court houses in Queensland"] },
+  SA: { subject: "Courts, South Australia", categories: ["Court houses in South Australia"] },
+  TAS: { subject: "Courts, Tasmania", categories: ["Court houses in Tasmania"] },
+  NT: { subject: "Courts, Northern Territory", categories: ["Court houses in the Northern Territory", "Old Courthouse, Alice Springs"] },
+  ACT: { subject: "Courts, Canberra", categories: ["High Court of Australia, Canberra building", "Court houses in the Australian Capital Territory"] },
+  NZ: { subject: "Courts, New Zealand", categories: ["Courthouses in New Zealand"] },
+};
+const courtPool = (c: { subject: string; categories: string[] }): Pool => ({ ...c, looks: "a photo of a courthouse building" });
+/** Topics a violent story never shows: a classroom, hospital or shop beside a stabbing points at real people. */
+const NOT_FOR_VIOLENCE = new Set(["Education", "Health", "Retail"]);
+/** A crime of violence shows its place, a court or its police vehicle (owner); a topic only when it has none of those. */
+const VIOLENT = /\b(stab(bed|bing|bings)?|shoot(ing|ings)?|shot|murder(ed|s)?|manslaughter|assault(ed)?|rape[ds]?|sexual|abduct(ed|ion)?|kidnap(ped|ping)?|terror(ism|ist)?|bomb(ing|s)?|siege|carjack(ing|ed)|violen(t|ce)|attack(ed|s)?|killed|killing)\b/i;
 const PARLIAMENT: Record<string, { subject: string; categories: string[] }> = {
   WA: { subject: "Parliament House, Perth", categories: ["Parliament House, Perth"] },
   NSW: { subject: "Parliament House, Sydney", categories: ["Parliament House, Sydney"] },
@@ -111,14 +154,18 @@ const HOME: Record<string, { subject: string; categories: string[] }> = {
   NT: { subject: "Northern Territory", categories: ["Landscapes of the Northern Territory"] },
   ACT: { subject: "Canberra", categories: ["Parliament House, Canberra"] },
   NZ: { subject: "New Zealand", categories: ["Landscapes of New Zealand"] },
+  AU: { subject: "Australia", categories: ["Landscapes of Australia"] },
 };
+const homePool = (h: { subject: string; categories: string[] }): Pool => ({ ...h, looks: `a landscape photo of ${h.subject}`, avoid: NOT_AN_EVENT });
+const parliamentPool = (p: { subject: string; categories: string[] }): Pool => ({ ...p, looks: "a photo of a parliament building" });
 
-/** Every topic, parliament and home-state pool: built once into `POOL_FILE` by `npm run build-pools`. */
+/** Every topic, parliament, court and home pool: built once into `POOL_FILE` by `npm run build-pools`. */
 export function fixedPools(): Pool[] {
   return [
-    ...TOPICS.map((t) => ({ subject: t.subject, categories: t.categories, looks: t.looks })),
-    ...Object.values(PARLIAMENT).map((p) => ({ ...p, looks: "a photo of a parliament building" })),
-    ...Object.values(HOME).map((h) => ({ ...h, looks: `a landscape photo of ${h.subject}` })),
+    ...TOPICS.map(topicPool),
+    ...Object.values(PARLIAMENT).map(parliamentPool),
+    ...Object.values(COURTS).map(courtPool),
+    ...Object.values(HOME).map(homePool),
   ];
 }
 
@@ -127,45 +174,62 @@ function storyText(story: Story): string[] {
   return [story.writeup?.summary?.headline ?? "", ...story.items.map((i) => i.title)].filter(Boolean);
 }
 
-/** Topics the story's headlines name, most headlines first, then in the list's order. */
+const wordsIn = (re: RegExp, line: string) => line.match(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`))?.length ?? 0;
+
+/**
+ * Topics the story's headlines name, the most topic words first, then in the list's order: "SA Health worker
+ * snooped on patients' records" is Health (two words) before Work (one).
+ */
 export function topicsOf(story: Story): Topic[] {
   const lines = storyText(story);
-  return TOPICS.map((t, i) => ({ t, i, n: lines.filter((l) => t.words.test(l)).length }))
+  return TOPICS.map((t, i) => ({ t, i, n: lines.reduce((sum, l) => sum + wordsIn(t.words, l), 0) }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n || a.i - b.i)
     .map((x) => x.t);
 }
 
-function politicsPool(story: Story): Pool | null {
+function politicsPool(story: Story, region: string | null): Pool | null {
   const lines = storyText(story);
   if (!lines.some((l) => POLITICS.test(l))) return null;
-  const region = lines.some((l) => FEDERAL.test(l)) ? "ACT" : policeOf(story) ?? (/^(politics|australia)$/.test(story.section) ? "ACT" : null);
-  const house = region ? PARLIAMENT[region] : undefined;
-  return house ? { ...house, looks: "a photo of a parliament building" } : null;
+  const federal = lines.some((l) => FEDERAL.test(l));
+  const state = lines.some((l) => STATE_POLITICS.test(l));
+  const where = federal && !state ? "ACT" : region ?? (!state && /^(politics|australia)$/.test(story.section) ? "ACT" : null);
+  const house = where ? PARLIAMENT[where] : undefined;
+  return house ? parliamentPool(house) : null;
 }
 
-/** A place's views: its skyline and landscapes, and its own Commons category (from Wikidata). */
+/** A place's views: its skylines and landscapes; a town's own Commons category too (a country's holds anything). */
 function placePool(e: Entity): Pool {
   const name = e.item.category ?? e.item.label;
-  return { subject: e.item.label, categories: [`Skylines of ${name}`, `Landscapes of ${name}`, name], looks: `a photo of ${e.item.label}` };
+  const categories = isBroad(e) ? [`Skylines of ${name}`, `Landscapes of ${name}`, `Cityscapes of ${name}`] : [`Skylines of ${name}`, `Landscapes of ${name}`, name];
+  return { subject: e.item.label, categories, looks: `a landscape or city photo of ${e.item.label}`, avoid: NOT_AN_EVENT };
 }
 
 /**
- * The pools a story tries in order: politics, its topics, the towns and cities it names, then the states and
- * countries it names, then its own state or New Zealand (by section). A crime story (owner: the place, a court or the
- * police vehicle) tries only a court among the topics: a school stabbing never shows a classroom.
+ * The pools a story tries in order: politics, a court (its own state's, when it names one), its topics, the towns
+ * and cities it names, then the states and countries it names, then its own state or New Zealand (Australia for a
+ * national story). A crime story (owner: the place, a court or the police vehicle) tries its court first and no
+ * politics; a violent one no topics either (a school stabbing never shows a classroom).
  */
 export function ladderPools(story: Story, entities: Entity[], crime: boolean): Pool[] {
+  const lines = storyText(story);
   const places = entities.filter((e) => e.kind === "place").sort((a, b) => b.mentions - a.mentions);
-  const politics = crime ? null : politicsPool(story);
-  const home = policeOf(story);
-  const topics = crime ? TOPICS.filter((t) => t.subject === "Courts") : topicsOf(story);
+  const region = policeOf(story);
+  const politics = crime ? null : politicsPool(story, region);
+  const court = region && COURTS[region] && (crime || lines.some((l) => COURT_WORDS.test(l))) ? courtPool(COURTS[region]!) : null;
+  const violent = crime && (violentDeath(story) || lines.some((l) => VIOLENT.test(l)));
+  const topics = topicsOf(story).filter((t) => !violent || !NOT_FOR_VIOLENCE.has(t.subject)).map(topicPool);
+  const home = lines.some((l) => NATIONAL.test(l)) && !places.length ? "AU" : region;
   const pools: Pool[] = [
     ...(politics ? [politics] : []),
-    ...topics.map((t) => ({ subject: t.subject, categories: t.categories, looks: t.looks })),
+    ...(court ? [court] : []),
+    ...(crime ? [] : topics),
     ...places.filter((e) => !isBroad(e)).map(placePool),
+    ...(crime && !violent ? topics : []),
     ...places.filter((e) => isBroad(e)).map(placePool),
-    ...(home && HOME[home] ? [{ ...HOME[home]!, looks: `a landscape photo of ${HOME[home]!.subject}` }] : []),
+    ...(home && HOME[home] ? [homePool(HOME[home]!)] : []),
+    // Owner: a severe crime is never without a photo. Its topic only when it has no court, place or state.
+    ...(violent ? topics : []),
   ];
   return pools.filter((p, i) => pools.findIndex((q) => q.subject === p.subject) === i);
 }
@@ -180,6 +244,9 @@ const SUBCATEGORIES = 8;
 const WIDEST = 2.4;
 const NARROWEST = 1.2;
 const SHOW_WIDTH = 400;
+/** Older photos look dated next to today's news (a 1909 swimming race, 1950s diners), as for searches. */
+const OLDEST_YEAR = 2005;
+const OLD_TITLE = /\b(1[89]\d\d)s?\b|\b(StateLib\w*|State Library|SLNSW|SLV|archives?|GN\d{4,}|historical)\b/i;
 
 interface Listing {
   files: string[];
@@ -223,6 +290,7 @@ export async function poolPhotos(pool: Pool, cache: ImageCache): Promise<Photo[]
   return unique.flatMap((f) => {
     const photo = found.get(f);
     if (!photo || photo.width < SHOW_WIDTH) return [];
+    if ((photo.taken ?? OLDEST_YEAR) < OLDEST_YEAR || OLD_TITLE.test(f)) return [];
     const ratio = photo.width / photo.height;
     if (ratio < NARROWEST || ratio > WIDEST) return [];
     return [{ ...photo, subject: pool.subject, title: f.replace(/\.\w+$/, ""), standIn: true, related: true }];
@@ -252,18 +320,35 @@ export async function poolChoices(pool: Pool, cache: ImageCache): Promise<{ phot
   return { photos: await poolPhotos(pool, cache), checked: false };
 }
 
-const NOT_IT = ["a map or a diagram", "a document or a page of text", "a close-up portrait photo of a person's face"];
-const LOOKS = 0.22;
+const NOT_IT = [
+  "a map", "a diagram with boxes and lines", "a chart or a graph", "a drawing or an illustration", "a document or a page of text",
+  "a close-up portrait photo of a person's face", "an old black and white photograph",
+];
+const LOOKS = 0.24;
+/**
+ * A diagram that names its subject ("Data Center networks") can match the subject better than "a diagram" does, as
+ * CLIP reads the words in it; asked only "a photograph or a drawing?", it tells them apart. Measured 21 Nov on the
+ * data-centre and computer pools: every diagram and map scored below -0.012, every photo above.
+ */
+const PHOTOGRAPH = "a photograph";
+const DRAWING = "a diagram, chart or drawing on a white background";
+const DRAWN = -0.012;
 
-/** CLIP sees the pool's topic or place in the photo more than a portrait, a map or text. Kept a week per pool and file. */
+/**
+ * CLIP sees the pool's topic or place in the photo more than a portrait, a map, text, an old photograph or what the
+ * pool avoids (`avoid`). Kept a week per pool and file.
+ */
 export async function showsPool(photo: Photo, pool: Pool, cache: ImageCache): Promise<boolean> {
-  const key = `poolok:${pool.looks}|${photo.src}`;
+  const avoid = [...NOT_IT, ...(pool.avoid ?? [])];
+  const key = `poolok4:${pool.looks}|${(pool.avoid ?? []).join(",")}|${photo.src}`;
   const known = cache.get<boolean>(key);
   if (known !== undefined) return known;
-  const scores = await Promise.all([pool.looks, ...NOT_IT].map((label) => photoScores(label, [photo.src])));
+  const scores = await Promise.all([pool.looks, ...avoid].map((label) => photoScores(label, [photo.src])));
   if (scores.some((s) => s?.[0] == null)) return false;
   const [it, ...others] = scores.map((s) => s![0]!);
-  const yes = it! >= LOOKS && others.every((o) => it! > o);
+  const [photograph, drawing] = await Promise.all([PHOTOGRAPH, DRAWING].map((label) => photoScores(label, [photo.src])));
+  const real = (photograph?.[0] ?? 0) - (drawing?.[0] ?? 0) >= DRAWN;
+  const yes = real && it! >= LOOKS && others.every((o) => it! > o);
   cache.set(key, yes);
   return yes;
 }

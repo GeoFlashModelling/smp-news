@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { saysMixed } from "../lib/apart.js";
 import { fetchArticle } from "../lib/article.js";
 import { saveState } from "../lib/state-file.js";
 import type { Story } from "../lib/stories.js";
@@ -211,7 +212,7 @@ function costAud(model: string, promptTokens: number, outputTokens: number): num
  * front-page stories with no summary only, within a daily limit enforced here. Other stories wait (`pending`) until a
  * free model has room; until then they keep their summary, or show headlines only.
  */
-export async function summariseStories(stories: Story[], important: Set<string>, stateFile: string, now: Date): Promise<{ writeups: Map<string, StoryWriteup>; counts: SummaryCounts }> {
+export async function summariseStories(stories: Story[], important: Set<string>, stateFile: string, now: Date): Promise<{ writeups: Map<string, StoryWriteup>; counts: SummaryCounts; mixed: string[][] }> {
   const state = await loadState(stateFile, now);
   const pacific = dayIn("America/Los_Angeles", now);
   // `||`, not `??`: the workflow passes an unset repository variable as "", which once silently disabled the paid key.
@@ -279,6 +280,8 @@ export async function summariseStories(stories: Story[], important: Set<string>,
   };
 
   const writeups = new Map<string, StoryWriteup>();
+  /** Report keys of stories the writer said were mixed: kept apart from the next edition (`apart.ts`). */
+  const mixed: string[][] = [];
   const queue: { story: Story; blocks: SourceBlock[] }[] = [];
   // The front page first, then what the major outlets are leading with.
   const ordered = [...stories.filter((s) => important.has(s.id)), ...stories.filter((s) => !important.has(s.id)).sort((a, b) => b.lead - a.lead)];
@@ -292,6 +295,11 @@ export async function summariseStories(stories: Story[], important: Set<string>,
     // Single-outlet stories are written only to fill front-page slots; earlier ones are kept for the section pages.
     if (story.independent < 2 && !prev && !important.has(story.id)) continue;
     const mode = legalMode(story.items);
+    if (prev?.summary && saysMixed(prev.summary)) {
+      delete state.writeups[story.id];
+      mixed.push(story.items.map((i) => i.key));
+      continue;
+    }
     if (prev?.summary && !stillValid(prev, mode)) delete state.writeups[story.id];
     const written = state.writeups[story.id];
     if (written) written.seen = now.toISOString();
@@ -395,6 +403,12 @@ export async function summariseStories(stories: Story[], important: Set<string>,
     }
     if (!summary && !answered) return later(story);
     delete pending[story.id];
+    if (summary && saysMixed(summary)) {
+      console.log(`Mixed story ${story.id} "${story.headline.title}": the writer said "${summary.headline}"; not shown, reports kept apart.`);
+      delete state.writeups[story.id];
+      mixed.push(story.items.map((i) => i.key));
+      return;
+    }
     if (!summary) console.log(`Summary failed checks for ${story.id} "${story.headline.title}" (${mode}): ${why.join(" | ").slice(0, 600)}`);
     const prev = state.writeups[story.id];
     if (!summary && prev?.summary) {
@@ -447,5 +461,5 @@ export async function summariseStories(stories: Story[], important: Set<string>,
   const waits = Object.values(pending).map((since) => (now.getTime() - Date.parse(since)) / 3_600_000);
   counts.oldestWaitHours = waits.length ? Math.max(...waits) : 0;
   await save();
-  return { writeups, counts };
+  return { writeups, counts, mixed };
 }

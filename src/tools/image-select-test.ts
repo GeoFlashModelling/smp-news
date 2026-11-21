@@ -12,6 +12,7 @@ import { deathRoute, gatherCandidates, realPhoto, safeSearches } from "../images
 import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
 import { ladderPools, topicsOf } from "../images/ladder.js";
+import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -108,9 +109,55 @@ await check("a story with no photo of its own takes its topic, then its place; a
   assert.equal(first(["Sydney Swans and North Melbourne prepare for AFLW preliminary final"], "sport"), "Australian rules football");
   assert.equal(first(["Infrastructure That Underpins Tasmanian Ag"], "local-tas"), "Farming");
   const pools = ladderPools(story(["Teenager charged after Sydney shopping centre stabbings"], "local-nsw"), [], true);
-  assert.deepEqual(pools.map((p) => p.subject), ["Courts", "New South Wales"]);
+  assert.deepEqual(pools.map((p) => p.subject), ["Courts, New South Wales", "New South Wales"]);
   const vote = ladderPools(story(["Victorian election campaign enters final week before polling day"], "local-vic"), [], false);
   assert.equal(vote[0]?.subject, "Parliament House, Melbourne");
+  // Rules found on the live front page, 21 Nov 2026.
+  assert.equal(first(["SA Health worker found to have snooped on records of 503 patients"], "australia"), "Health");
+  assert.equal(first(["Australia defeats England in record T20I run chase"], "sport"), "Cricket");
+  assert.equal(first(["Media locked out of Steve Smith training session at SCG"], "sport"), "Cricket");
+  assert.notEqual(first(["Steve Smith trains in covert session amid renewed saga"], "sport"), "Rail");
+  assert.equal(first(["Australia-wide rallies warn freebirths will soar under new rules"], "local-qld"), "Health");
+  assert.equal(first(["Top End shaken as major quake hits East Timor"], "local-nt"), "Earthquake");
+  assert.equal(first(["Astronomers observe a star being consumed by a larger companion"], "science-tech"), "Astronomy");
+  assert.equal(first(["Young Iranian women risk their lives to join underground ballet network"], "world"), "Performing arts");
+  assert.notEqual(first(["Presumed Innocent, the Test series and the new season of footy"], "sport"), "Television");
+  const trial = story(["First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editing Therapy"], "feel-good");
+  assert.ok(!isCrimeStory(trial, true));
+  assert.ok(!ladderPools(trial, [], false).some((p) => p.subject.startsWith("Courts")));
+  assert.ok(!isCrimeStory(story(["Jason Scott and the High Heat Are the Cool, If Raunchy, Band Americana Music Needs"], "entertainment"), true));
+  assert.ok(isCrimeStory(story(["NSW gynaecologist sentenced to 16 years"], "local-nsw"), true));
+  // Abroad, no court: an Australian or US courthouse would put the story somewhere else.
+  const cartel = ladderPools(story(["Mexico's military captures drug kingpin, triggering violence"], "world"), [], true);
+  assert.ok(!cartel.some((p) => p.subject.startsWith("Courts")));
+  const premier = ladderPools(story(["Embattled premier upbeat before 'winnable' election"], "politics"), [], false);
+  assert.ok(!premier.some((p) => p.subject.startsWith("Parliament House")));
+  assert.equal(premier[0]?.subject, "Elections");
+  const hack = ladderPools(story(["FBI's criminal information database hacked: report"], "world"), [], true);
+  assert.equal(hack[0]?.subject, "Technology");
+});
+
+await check("a story the writer calls mixed is split apart from the next edition", () => {
+  const claim = (text: string) => ({ text, cites: [] });
+  const summary = (headline: string, first = "") => ({ headline, summary: first ? [claim(first)] : [], agreed: [], differences: [], only_reported_by: [], conflicts: [] });
+  assert.ok(saysMixed(summary("Reports cover unrelated events in politics and sport")));
+  assert.ok(saysMixed(summary("Takeaways", "The reports describe two separate events.")));
+  assert.ok(!saysMixed(summary("Separatists clash with police in Spain")));
+  const item = (key: string, hour: number) => ({ key, published: new Date(Date.UTC(2026, 10, 21, hour)) }) as never;
+  const now = new Date(Date.UTC(2026, 10, 21, 12));
+  const apart = { file: "", state: { pairs: {} } };
+  keepApart(apart, ["a", "b"], now);
+  const cluster = { items: [item("a", 1), item("b", 2), item("c", 3)], first: new Date(0), last: new Date(0) };
+  const { clusters, split } = splitApart([cluster], apart);
+  assert.equal(split, 1);
+  assert.deepEqual(clusters.map((c) => c.items.map((i: { key: string }) => i.key)), [["a", "c"], ["b"]]);
+});
+
+await check("a royal is matched by title as well as name", () => {
+  const names = namesIn(["Princess Catherine reflects on cancer journey in new documentary", "Princess of Wales speaks about impact of cancer diagnosis"]);
+  assert.ok(names.has("Princess Catherine"));
+  assert.ok(names.has("Princess of Wales"));
+  assert.ok(namesIn(["NSW gynaecologist Dr Glenn Taylor sentenced to 16 years behind bars"]).has("Glenn Taylor"));
 });
 
 await check("a political party's logo never stands for a story", () => {

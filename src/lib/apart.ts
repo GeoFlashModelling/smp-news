@@ -1,0 +1,73 @@
+import { readFile } from "node:fs/promises";
+import type { StorySummary } from "../ai/schema.js";
+import type { Cluster } from "./cluster.js";
+import { saveState } from "./state-file.js";
+
+/**
+ * Owner: stories must never be mixed. Grouping sometimes joins unrelated reports ("5 takeaways from Trump's news
+ * conference" with "The key takeaways from the AFL Draft"); the writer then says so ("Reports cover unrelated events").
+ * Such a write-up is never shown, and its reports are kept apart for as long as story IDs are remembered, so from the
+ * next edition each is its own story.
+ */
+const KEEP_DAYS = 4;
+const MIXED = /\b(unrelated|not related|no connection|separate (stories|events|reports|incidents|matters|issues)|different (stories|events|incidents|topics|matters)|distinct (stories|events|incidents))\b/i;
+
+interface State {
+  /** "keyA keyB" (sorted report keys) → when the pair was last seen together. */
+  pairs: Record<string, string>;
+}
+
+export interface Apart {
+  file: string;
+  state: State;
+}
+
+/** The writer says the reports are about different things. */
+export function saysMixed(summary: StorySummary): boolean {
+  return MIXED.test(summary.headline) || summary.summary.slice(0, 2).some((c) => MIXED.test(c.text));
+}
+
+export async function loadApart(file: string, now: Date): Promise<Apart> {
+  let state: State = { pairs: {} };
+  try {
+    const saved = JSON.parse(await readFile(file, "utf8")) as State;
+    if (saved && typeof saved.pairs === "object") state = saved;
+  } catch {
+    // first run
+  }
+  for (const [pair, at] of Object.entries(state.pairs)) if (now.getTime() - Date.parse(at) > KEEP_DAYS * 86_400_000) delete state.pairs[pair];
+  return { file, state };
+}
+
+const pairKey = (a: string, b: string) => (a < b ? `${a} ${b}` : `${b} ${a}`);
+
+/** Keeps every report of a mixed story apart from the others. */
+export function keepApart(apart: Apart, keys: string[], now: Date): void {
+  for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) apart.state.pairs[pairKey(keys[i]!, keys[j]!)] = now.toISOString();
+}
+
+/** Splits each cluster so no two reports kept apart share one: each report joins the first part it may join. */
+export function splitApart(clusters: Cluster[], apart: Apart): { clusters: Cluster[]; split: number } {
+  const pairs = apart.state.pairs;
+  if (!Object.keys(pairs).length) return { clusters, split: 0 };
+  let split = 0;
+  const out: Cluster[] = [];
+  for (const cluster of clusters) {
+    const parts: Cluster["items"][] = [];
+    for (const item of [...cluster.items].sort((a, b) => a.published.getTime() - b.published.getTime())) {
+      const part = parts.find((p) => p.every((other) => !pairs[pairKey(item.key, other.key)]));
+      if (part) part.push(item);
+      else parts.push([item]);
+    }
+    if (parts.length > 1) split++;
+    for (const items of parts) {
+      const times = items.map((i) => i.published.getTime());
+      out.push({ ...cluster, items, first: new Date(Math.min(...times)), last: new Date(Math.max(...times)) });
+    }
+  }
+  return { clusters: out, split };
+}
+
+export async function saveApart(apart: Apart): Promise<void> {
+  await saveState(apart.file, apart.state);
+}

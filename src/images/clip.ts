@@ -51,6 +51,8 @@ function dot(a: Float32Array, b: Float32Array): number {
 }
 
 const images = new Map<string, Promise<Float32Array | null>>();
+/** Each line of text's vector, once per run: the pool checks compare every photo with the same few lines. */
+const texts = new Map<string, Promise<Float32Array>>();
 /** Photos read, and photos lost by reason ("HTTP 429", "timeout"), for the edition log. */
 export const clipStats = { read: 0, failed: {} as Record<string, number> };
 
@@ -111,13 +113,16 @@ export async function photoScores(text: string, srcs: string[]): Promise<(number
   if (process.env.CLIP === "off") return null;
   try {
     const clip = await load();
-    const [words] = await clip.text([text]);
+    let vector = texts.get(text);
+    if (!vector) texts.set(text, (vector = clip.text([text]).then(([v]) => v!)));
+    const words = await vector;
     return await Promise.all(srcs.map(async (src) => {
       const vector = await imageVector(clip, src);
       return vector ? dot(words!, vector) : null;
     }));
   } catch (err) {
     loading = null;
+    texts.clear();
     console.log(`Photo scoring skipped (${err instanceof Error ? err.message : err}).`);
     return null;
   }

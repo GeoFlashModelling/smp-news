@@ -142,6 +142,11 @@ function summary(label: string, homepage: Story[], outcomes: Map<string, Outcome
   const lines = [`${label}: ${withPhoto} of ${rows.length} front-page stories have a photo (${rows.length ? Math.round((100 * withPhoto) / rows.length) : 0}%).`];
   lines.push("Why, front page:");
   for (const [reason, n] of tally(rows.map((o) => o.why.replace(/"[^"]*"/g, "…").replace(/\d+/g, "n")))) lines.push(`  ${String(n).padStart(4)}  ${reason}`);
+  const groups = fallbacks(homepage, outcomes);
+  if (groups.length) {
+    lines.push("Fallback photos and none, by pool or reason (headlines in the report):");
+    for (const g of groups) lines.push(`  ${String(g.headlines.length).padStart(4)}  ${g.group}`);
+  }
   if (Object.keys(lost).length) {
     lines.push("Where searches and photos were lost (all stories this run decided):");
     for (const [reason, n] of Object.entries(lost).sort((a, b) => b[1] - a[1])) lines.push(`  ${String(n).padStart(4)}  ${reason}`);
@@ -150,6 +155,27 @@ function summary(label: string, homepage: Story[], outcomes: Map<string, Outcome
 }
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/**
+ * The front-page stories on a fallback photo (related, police vehicle, logo) or none, grouped by the pool or reason:
+ * the weekly review reads which rule is weakest (a topic word missing, a pool with poor photos) rather than stories.
+ */
+function fallbacks(homepage: Story[], outcomes: Map<string, Outcome>): { group: string; headlines: string[] }[] {
+  const groups = new Map<string, string[]>();
+  for (const story of homepage) {
+    const o = outcomes.get(story.id);
+    if (!o || !/^(related|stand-in|logo|none)\b/.test(o.why)) continue;
+    const group = o.why.startsWith("none") ? o.why.replace(/\d+/g, "n") : o.why;
+    groups.set(group, [...(groups.get(group) ?? []), story.writeup?.summary?.headline ?? story.headline.title]);
+  }
+  return [...groups].map(([group, headlines]) => ({ group, headlines })).sort((a, b) => b.headlines.length - a.headlines.length || a.group.localeCompare(b.group));
+}
+
+function fallbackHtml(groups: { group: string; headlines: string[] }[]): string {
+  if (!groups.length) return "";
+  const items = groups.map((g) => `<li><b>${escape(g.group)}</b> (${g.headlines.length})<ul>${g.headlines.map((h) => `<li>${escape(h)}</li>`).join("")}</ul></li>`);
+  return `<h2>Fallback photos and none, by pool or reason</h2><p>Check that each story fits its pool. A wrong fit points to a rule: a missing or over-broad topic word, the wrong place, or a pool with poor photos (see .cache/photo-pools.html).</p><ul class="groups">${items.join("")}</ul>`;
+}
 
 function report(title: string, lines: string[], homepage: Story[], outcomes: Map<string, Outcome>, changed: Set<string>): string {
   const rows = homepage
@@ -168,8 +194,8 @@ function report(title: string, lines: string[], homepage: Story[], outcomes: Map
 <style>body{font:14px system-ui;margin:24px;max-width:1100px}td{vertical-align:top;padding:8px;border-bottom:1px solid #ddd}
 img{width:220px;height:140px;object-fit:cover;border-radius:4px}.cap,.meta{color:#666;font-size:12px;max-width:220px}
 .none{width:220px;height:140px;background:#eee;color:#888;display:flex;align-items:center;justify-content:center;border-radius:4px}
-.why{margin-top:6px;color:#0a5}.changed{background:#fff6e0}pre{background:#f6f6f6;padding:12px}</style>
-<h1>${escape(title)}</h1><pre>${escape(lines.join("\n"))}</pre><table>${rows}</table>`;
+.why{margin-top:6px;color:#0a5}.changed{background:#fff6e0}pre{background:#f6f6f6;padding:12px}.groups>li{margin:8px 0}.groups ul{color:#444}</style>
+<h1>${escape(title)}</h1><pre>${escape(lines.join("\n"))}</pre>${fallbackHtml(fallbacks(homepage, outcomes))}<h2>Every front-page story</h2><table>${rows}</table>`;
 }
 
 async function main(): Promise<void> {

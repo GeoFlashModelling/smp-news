@@ -81,6 +81,12 @@ const NOT_NAMES = new Set(
     "Prince Princess Pope Professor Prof General Detective Constable Sergeant Officer Commissioner Mayor Governor Leader " +
     "Opposition Former Ex Star Veteran Boss Accused Alleged").split(" "),
 );
+/**
+ * Royal titles are part of how royals are named ("Princess of Wales", "King Charles"); Wikidata knows these names as
+ * aliases of the person ("Catherine, Princess of Wales"), so the title stays on the name.
+ */
+const ROYAL = new Set(["King", "Queen", "Prince", "Princess", "Duke", "Duchess"]);
+const ROYAL_NAME = /^(King|Queen|Prince|Princess|Duke|Duchess) /;
 /** "Iranian", "Russian", "Tasmanian", "Japanese": words describing a place or people, not a name in themselves. */
 const DEMONYM = /(ian|ean|can|ese|ish|ic)$/;
 const DATE = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday)\b/i;
@@ -107,7 +113,7 @@ function runsIn(title: string): { words: string[]; opens: boolean }[] {
   const runs: { words: string[]; opens: boolean }[] = [];
   let run: Token[] = [];
   const close = () => {
-    while (run.length && (NOT_NAMES.has(run[0]!.word) || DATE.test(run[0]!.word))) run.shift();
+    while (run.length && ((NOT_NAMES.has(run[0]!.word) && !(ROYAL.has(run[0]!.word) && run.length > 1)) || DATE.test(run[0]!.word))) run.shift();
     while (run.length && SMALL.has(run[run.length - 1]!.word)) run.pop();
     if (run.length) runs.push({ words: run.map((t) => t.word), opens: CLAUSE_START.test(title.slice(0, run[0]!.at)) });
     run = [];
@@ -302,7 +308,7 @@ const FAMOUS = 50;
 const FAMOUS_PERSON = 20;
 
 /** Whether this item can be what the story means by the name. */
-function eligible(item: WikidataItem, name: string, shared: number, section: string, humans: number): boolean {
+function eligible(item: WikidataItem, name: string, shared: number, section: string, humans: number, storyStems: Set<string>): boolean {
   if (item.types.some((t) => NOT_A_SUBJECT.has(t))) return false;
   // Generic ideas have lower-case labels on Wikidata ("initial public offering"); named things are capitalised.
   if (/^\p{Ll}/u.test(item.label)) return false;
@@ -311,7 +317,13 @@ function eligible(item: WikidataItem, name: string, shared: number, section: str
   if (kindOf(item) !== "person") return true;
   // A person: their full name as Wikidata writes it, and a description that fits the story or a famous, unique name.
   const words = name.split(" ");
-  if (words.length < 2 || SMALL.has(words[0]!.toLowerCase()) || fold(item.label) !== fold(name)) return false;
+  if (words.length < 2 || SMALL.has(words[0]!.toLowerCase())) return false;
+  // A royal title matched as an alias must be famous and have their own name in the story: "Princess of Wales" is
+  // Catherine in a story that says "Catherine", never Diana.
+  if (fold(item.label) !== fold(name)) {
+    const own = fold(item.label.split(/[ ,]/)[0] ?? "");
+    return ROYAL_NAME.test(name) && item.links >= FAMOUS_PERSON && own.length >= 4 && storyStems.has(stem(own));
+  }
   const role = ROLE_BY_SECTION.some(([sections, roles]) => sections.test(section) && roles.test(item.description));
   return shared > 0 || role || (humans === 1 && item.links >= FAMOUS_PERSON);
 }
@@ -337,7 +349,7 @@ export async function storyEntities(story: Story, cache: ImageCache): Promise<En
     const localChoice = all.some(inAustralia);
     const ranked = all
       .map((item) => ({ item, ...fit(item, name, storyStems, australian, localChoice) }))
-      .filter((r) => eligible(r.item, name, r.shared, story.section, humans))
+      .filter((r) => eligible(r.item, name, r.shared, story.section, humans, storyStems))
       // One word is risky ("Millennium", a hamlet in North Carolina): it must fit the story, be famous, or be an
       // Australian place or organisation in an Australian story.
       .filter((r) => name.includes(" ") || r.shared > 0 || r.item.links >= FAMOUS || (australian && (inAustralia(r.item) || AUSTRALIAN_WORDS.test(r.item.description))))

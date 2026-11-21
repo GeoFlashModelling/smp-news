@@ -39,8 +39,14 @@ const POLICE_LOOK = 0.26;
 const POLICE_LEAD = 0.04;
 
 /** A crime, court or road-death story. Words only, so stories from outlets that bar AI use can be read too. */
+/**
+ * The legal-risk check also reads summaries and flags album reviews ("raunchy") and medical trials; for pictures a
+ * legal story is a crime story only when a headline names a court or a crime.
+ */
+const COURT_TITLE = /\b(court|tribunal|judge|jury|accused|alleged(ly)?|guilty|convicted|sentenced|jailed|prison|bail|inquest|coroner|custody|(?<!(clinical|human|drug|medical|vaccine|field) )trial)\b/i;
+
 export function isCrimeStory(story: Story, legal: boolean): boolean {
-  return legal || violentDeath(story) || story.items.some((i) => CRIME.test(i.title));
+  return violentDeath(story) || story.items.some((i) => CRIME.test(i.title) || (legal && COURT_TITLE.test(i.title)));
 }
 
 /**
