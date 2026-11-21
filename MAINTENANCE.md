@@ -126,7 +126,7 @@ Pictures (`src/images/`, all free-licensed, never from news sites) are chosen by
 3. Otherwise the model reads the written headline and up to three reports from outlets that allow AI use, and writes up to three short searches. A search with a capitalised word the story does not contain is dropped, and so is a person's name on a death, court or crime story (`safeSearches`). Each search is a proven file from the photo library, a Wikipedia lookup, or a Commons then Openverse search.
 4. The things the story names are offered too (see "Named things" below): their photos first, then the people named in two reports (not on a death, court or crime story), then whole states and countries last.
 5. Up to eight safe photos are put to the model, and it picks one or none. "A wrong photo is worse than none."
-6. No pick leaves the section artwork. The story is not asked again for 3 hours unless new reports join it (`nopick:` in `.cache/images.json`).
+6. No pick leaves the section artwork. The story is not asked again for 3 hours unless new reports join it (`nopick:` in `.cache/images.json`). Raise `PICKER` in `select.ts` when the choosing changes, so stories refused by the older picker are asked again at once.
 
 A story no outlet lets AI read, or one the model could not answer for this edition, takes the first fitting photo of something it names (never a whole state or country). No model reads its words for that: they are only matched against Wikidata's names.
 

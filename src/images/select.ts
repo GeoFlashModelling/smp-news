@@ -29,6 +29,8 @@ const COMMONS_SEARCHES_PER_EDITION = 300;
 const OPENVERSE_SEARCHES_PER_EDITION = 60;
 const SEARCH_MINUTES = 11;
 const RETRY_NO_PICK_MS = 3 * 3_600_000;
+/** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
+const PICKER = 2;
 /** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
 const IN_FLIGHT = 2;
 
@@ -234,14 +236,14 @@ export async function selectPhotos(
         }
       }
 
-      const declined = cache.get<{ at: string; reports: number }>(`nopick:${story.id}`);
-      if (declined && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) {
+      const declined = cache.get<{ at: string; reports: number; picker?: number }>(`nopick:${story.id}`);
+      if (declined && declined.picker === PICKER && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) {
         why("none: waiting after an earlier none");
         return;
       }
       const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose, now);
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
-      if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length });
+      if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length, picker: PICKER });
       if (!chosen || chosen === "none") return;
       if (used.has(fileKey(chosen.photo.src))) {
         why("none: another story took the file meanwhile");
