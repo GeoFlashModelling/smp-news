@@ -4,6 +4,7 @@ import type { Story } from "../lib/stories.js";
 import { ImageCache } from "./cache.js";
 import { confirmedPerson, deceasedName, isDeathStory, medicalPhoto, violentDeath } from "./death.js";
 import { PICTURE_MODEL, pickPhoto, pictureModel, pictureSearches, storyForModel, type PictureModel } from "./ollama.js";
+import { looker, lookedWrong, looksRight } from "./look.js";
 import { shotElsewhere } from "./place.js";
 import {
   blocked,
@@ -160,6 +161,8 @@ export async function selectPhotos(
   // Openverse allows few requests, so machines working at once share one edition's allowance.
   const budget: SearchBudget = { commons: COMMONS_SEARCHES_PER_EDITION, openverse: Math.floor(OPENVERSE_SEARCHES_PER_EDITION / shards), until: Date.now() + minutes * 60_000 };
   const model = pictureModel(minutes);
+  const eye = minutes > 0 ? looker() : null;
+  const front = new Set((options.onFront ?? []).map((s) => s.id));
   let owned: Story[] = [];
   try {
     const live = new Set(shown.map((story) => story.id));
@@ -183,8 +186,13 @@ export async function selectPhotos(
         used.add(fileKey(photo.src));
         return true;
       };
+      // A front-page photo is looked at before it is shown, once per story and file (held photos from before too).
+      const looked = async (photo: Photo): Promise<boolean> => {
+        const told = front.has(story.id) && eye ? storyForModel(story) : null;
+        return !told || (await looksRight(eye!, cache, story.id, story.writeup?.summary?.headline ?? story.headline.title, told, photo)) !== false;
+      };
       const held = lib.holding[story.id];
-      if (held && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal)) {
+      if (held && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal) && (await looked(held.photo))) {
         if (take(held.photo)) counts.event++;
         return;
       }
@@ -203,7 +211,7 @@ export async function selectPhotos(
 
       const declined = cache.get<{ at: string; reports: number }>(`nopick:${story.id}`);
       if (declined && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) return;
-      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts);
+      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked);
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
       if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length });
       if (!chosen || chosen === "none") return;
@@ -222,6 +230,10 @@ export async function selectPhotos(
     if (minutes > 0) {
       const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
       console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);
+      if (eye?.services.length) {
+        const by = Object.entries(eye.by).map(([name, n]) => `${name} ${n}`).join(", ") || "none answered";
+        console.log(`Photo check on front-page photos: ${eye.asked} looked at (${by}), ${eye.refused} refused.`);
+      }
     }
   } finally {
     await cache.save();
@@ -245,6 +257,7 @@ function stillAbout(subject: string, text: string): boolean {
 }
 
 const MODEL_SEARCHES = 3;
+const PICKS_CHECKED = 2;
 const PEOPLE_OFFERED = 2;
 
 /** Capitalised words the model put in a search must be in the story: "Debenhams" is not David Jones. */
@@ -300,6 +313,7 @@ async function chooseByModel(
   model: PictureModel,
   used: Set<string>,
   counts: PhotoCounts,
+  looked: (photo: Photo) => Promise<boolean>,
 ): Promise<{ hint: string; photo: Photo } | "none" | null> {
   const told = storyForModel(story);
   if (!told) return null;
@@ -310,12 +324,19 @@ async function chooseByModel(
     [...safeSearches(searches, text), ...people],
     lib,
     (search) => morePhotos(search, legal, cache, budget),
-    (photo) => accept(photo, story, text, legal, counts),
+    (photo) => !lookedWrong(cache, story.id, photo) && accept(photo, story, text, legal, counts),
     used,
   );
-  const pick = await pickPhoto(model, told, offered.map((o) => o.photo));
-  if (pick === null) return null;
-  return pick > 0 ? offered[pick - 1]! : "none";
+  // A pick the photo check refuses is taken out and the model picks again from the rest.
+  for (let tries = 0; tries < PICKS_CHECKED && offered.length; tries++) {
+    const pick = await pickPhoto(model, told, offered.map((o) => o.photo));
+    if (pick === null) return null;
+    if (pick === 0) return "none";
+    const chosen = offered[pick - 1]!;
+    if (await looked(chosen.photo)) return chosen;
+    offered.splice(pick - 1, 1);
+  }
+  return "none";
 }
 
 const PLAIN = new Set(["with", "from", "that", "this", "they", "their", "there", "into", "over", "under", "after", "before", "about", "photo", "image", "view", "near", "side", "front", "main", "first", "last", "year", "years", "new", "old"]);

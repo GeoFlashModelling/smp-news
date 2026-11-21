@@ -172,6 +172,10 @@ jobs:
           PICTURE_SHARD: ${{ matrix.shard }}/4
           PICTURE_MINUTES: "10"
           PICTURE_MODEL: qwen3.5:4b
+          # A vision model looks at front-page photos before they are shown (src/images/look.ts), on Cloudflare
+          # Workers AI's free daily allowance. Without it, the picture model's choice stands.
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
