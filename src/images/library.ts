@@ -15,6 +15,8 @@ export interface Holding {
   subject: string;
   photo: Photo;
   at: string;
+  /** The story's report count when the photo was chosen: a story with more reports may deserve a better photo. */
+  reports?: number;
 }
 
 /**
@@ -94,7 +96,9 @@ export function loadLibrary(raw: unknown): PhotoLibrary {
     const held = value as Holding;
     if (typeof held.at === "string" && held.at < STRICT_PICKS_FROM) continue;
     const photo = asPhoto(held.photo);
-    if (photo && typeof held.subject === "string") lib.holding[id] = { subject: held.subject, photo, at: typeof held.at === "string" ? held.at : "" };
+    if (photo && typeof held.subject === "string") {
+      lib.holding[id] = { subject: held.subject, photo, at: typeof held.at === "string" ? held.at : "", ...(typeof held.reports === "number" ? { reports: held.reports } : {}) };
+    }
   }
   return lib;
 }

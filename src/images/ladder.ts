@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { USER_AGENT } from "../lib/http.js";
 import type { Story } from "../lib/stories.js";
 import type { ImageCache } from "./cache.js";
@@ -72,10 +73,10 @@ const TOPICS: Topic[] = [
   { subject: "Rail", words: /\b(trains?|rail(way)?|metro|trams?|light rail)\b/i, categories: ["Rail transport in Australia"], looks: "a photo of a train" },
   { subject: "Shipping", words: /\b(ports?|shipping|cargo|container ships?|freight|exports?|imports?|tariffs?|trade deals?)\b/i, categories: ["Container terminals", "Container ships"], looks: "a photo of a container port or ship" },
   { subject: "Roads", words: /\b(roads?|traffic|highways?|motorways?|freeways?|motorists?|tolls?|speed cameras?|boat ramp)\b/i, categories: ["Roads in Australia"], looks: "a photo of a road" },
-  { subject: "Cars", words: /\b(EVs?|electric vehicles?|car ?makers?|Tesla|Toyota|BYD|Hyundai|Honda|Ford|Mazda|Kia|carmaker|new car|car review|SUV|ute|recalls?)\b/i, categories: ["Automobiles"], looks: "a photo of a car" },
+  { subject: "Cars", words: /\b(EVs?|electric vehicles?|car ?makers?|Tesla|Toyota|BYD|Hyundai|Honda|Ford|Mazda|Kia|carmaker|new car|car review|SUV|ute|recalls?)\b/i, categories: ["Automobiles in Australia"], looks: "a photo of a car" },
   { subject: "Defence", words: /\b(defen[cs]e force|ADF|military|army|navy|air force|troops|soldiers|submarines?|AUKUS|warships?|frigates?)\b/i, categories: ["Ships of the Royal Australian Navy"], looks: "a photo of a navy ship" },
   { subject: "Courts", words: /\b(courts?|judges?|trials?|inquests?|lawsuits?|sued|suing|tribunal|jury|appeal|class action|magistrates?|convict(ed|ion))\b/i, categories: ["Courthouses"], looks: "a photo of a courthouse building" },
-  { subject: "Film", words: /\b(films?|movies?|cinemas?|box office|Oscars?|Hollywood|actors?|actress)\b/i, categories: ["Cinemas"], looks: "a photo of a cinema" },
+  { subject: "Film", words: /\b(films?|movies?|cinemas?|box office|Oscars?|Hollywood|actors?|actress)\b/i, categories: ["Cinemas in Australia", "Cinemas in Sydney", "Cinemas in Melbourne"], looks: "a photo of a cinema" },
   { subject: "Music", words: /\b(music|concerts?|albums?|singers?|bands?|rappers?|festival|Grammys?|ARIA)\b/i, categories: ["Concerts"], looks: "a photo of a concert stage" },
   { subject: "Television", words: /\b(TV|television|streaming|Netflix|Foxtel|Binge|reality show|series|season)\b/i, categories: ["Television cameras"], looks: "a photo of a television camera" },
   { subject: "Books and art", words: /\b(books?|novels?|authors?|writers?|publish(er|ing)|librar(y|ies)|literary|painting|artists?|gallery|auction|museum)\b/i, categories: ["Libraries in Australia"], looks: "a photo of books or a library" },
@@ -111,6 +112,15 @@ const HOME: Record<string, { subject: string; categories: string[] }> = {
   ACT: { subject: "Canberra", categories: ["Parliament House, Canberra"] },
   NZ: { subject: "New Zealand", categories: ["Landscapes of New Zealand"] },
 };
+
+/** Every topic, parliament and home-state pool: built once into `POOL_FILE` by `npm run build-pools`. */
+export function fixedPools(): Pool[] {
+  return [
+    ...TOPICS.map((t) => ({ subject: t.subject, categories: t.categories, looks: t.looks })),
+    ...Object.values(PARLIAMENT).map((p) => ({ ...p, looks: "a photo of a parliament building" })),
+    ...Object.values(HOME).map((h) => ({ ...h, looks: `a landscape photo of ${h.subject}` })),
+  ];
+}
 
 /** The story's own words for topic matching: its headlines and our written headline. */
 function storyText(story: Story): string[] {
@@ -217,6 +227,29 @@ export async function poolPhotos(pool: Pool, cache: ImageCache): Promise<Photo[]
     if (ratio < NARROWEST || ratio > WIDEST) return [];
     return [{ ...photo, subject: pool.subject, title: f.replace(/\.\w+$/, ""), standIn: true, related: true }];
   });
+}
+
+/**
+ * The fixed pools' photos, listed and checked once (`src/tools/build-pools.ts`), so an edition asks Commons nothing
+ * for them: four machines listing every category at once were refused (HTTP 429) on 21 Nov. Rebuild after changing
+ * a topic's categories. A pool missing from the file is listed live.
+ */
+export const POOL_FILE = "config/photo-pools.json";
+export const poolKey = (pool: Pool) => pool.categories.join("|");
+let saved: Promise<Record<string, Photo[]>> | null = null;
+
+function savedPools(): Promise<Record<string, Photo[]>> {
+  saved ??= readFile(POOL_FILE, "utf8")
+    .then((text) => (JSON.parse(text) as { pools?: Record<string, Photo[]> }).pools ?? {})
+    .catch(() => ({}));
+  return saved;
+}
+
+/** A pool's photos, and whether CLIP has checked them already (true for the saved pools). */
+export async function poolChoices(pool: Pool, cache: ImageCache): Promise<{ photos: Photo[]; checked: boolean }> {
+  const fixed = (await savedPools())[poolKey(pool)];
+  if (fixed) return { photos: fixed.map((p) => ({ ...p, subject: pool.subject })), checked: true };
+  return { photos: await poolPhotos(pool, cache), checked: false };
 }
 
 const NOT_IT = ["a map or a diagram", "a document or a page of text", "a close-up portrait photo of a person's face"];

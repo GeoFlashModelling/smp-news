@@ -25,7 +25,7 @@ import {
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { clipStats, photoScores } from "./clip.js";
 import { isCrimeStory, looksLikePolice, policePhotos, storyOrder } from "./standin.js";
-import { ladderPools, poolPhotos, showsPool } from "./ladder.js";
+import { ladderPools, poolChoices, showsPool } from "./ladder.js";
 import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
@@ -168,7 +168,7 @@ async function readFlags(file: string): Promise<PhotoFlag[]> {
 
 function keep(lib: PhotoLibrary, story: Story, subject: string, photo: Photo, person: boolean, now: Date): Photo {
   const stored = person ? { ...photo, person: true } : photo;
-  lib.holding[story.id] = { subject, photo: stored, at: now.toISOString() };
+  lib.holding[story.id] = { subject, photo: stored, at: now.toISOString(), reports: story.items.length };
   if (!canStore(stored, person, now)) markOnce(lib, subject, stored.src);
   return stored;
 }
@@ -248,10 +248,11 @@ export async function selectPhotos(
       /** A related photo (`ladder.ts`): its topic, else its place, from the first pool with a free file that shows it. */
       const related = async (story: Story, crime: boolean): Promise<Photo | null> => {
         for (const pool of ladderPools(story, await storyEntities(story, cache), crime)) {
+          const { photos, checked } = await poolChoices(pool, cache);
           let checks = 0;
-          for (const photo of storyOrder(story.id, await poolPhotos(pool, cache), (p) => p.src)) {
+          for (const photo of storyOrder(story.id, photos, (p) => p.src)) {
             if (blocked(lib, pool.subject, photo, used)) continue;
-            if (await showsPool(photo, pool, cache)) return photo;
+            if (checked || (await showsPool(photo, pool, cache))) return photo;
             if (++checks >= POOL_CHECKS) break;
           }
         }
@@ -271,8 +272,10 @@ export async function selectPhotos(
         return !told || (await looksRight(eye!, cache, story.id, story.writeup?.summary?.headline ?? story.headline.title, told, photo)) !== false;
       };
       const held = lib.holding[story.id];
-      // A stand-in reaches the publishing run by being held; the picture machines look for a real photo first.
-      if (held?.photo.standIn && minutes <= 0 && !heldBlocked(lib, held.subject, held.photo, used)) {
+      // Owner, 21 Nov 2026: a photo, once found, stays while the story runs, so only new stories search. A front-page
+      // story showing a related photo, police vehicle or logo tries once more for a real photo when it gains reports.
+      const grew = held?.reports !== undefined && story.items.length > held.reports;
+      if (held?.photo.standIn && !(minutes > 0 && grew && front.has(story.id)) && !heldBlocked(lib, held.subject, held.photo, used)) {
         why(`${held.photo.related ? "related" : held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
         if (take(held.photo)) {
           if (held.photo.related) counts.related++;
@@ -324,7 +327,7 @@ export async function selectPhotos(
             if (kind === "related") counts.related++;
             else if (kind === "logo") counts.logo++;
             else counts.standIn++;
-            lib.holding[story.id] = { subject: vague.subject, photo: vague, at: now.toISOString() };
+            lib.holding[story.id] = { subject: vague.subject, photo: vague, at: now.toISOString(), reports: story.items.length };
           }
         });
         return;
