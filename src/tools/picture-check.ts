@@ -87,8 +87,9 @@ async function published(folder: string, stories: Story[]): Promise<Map<string, 
   return out;
 }
 
+/** Every reason the picture machines give for a photo they chose; a death story's medical photo is not held. */
 function hasPhoto(why: string): boolean {
-  return /^(kept|picked|death|kept or picked)\b/.test(why);
+  return /^(kept|picked|named|death|stand-in|logo|related|kept or picked)\b/.test(why);
 }
 
 /** Every machine's search answers in one file, without "the model said none" waits, so a replay asks again. */
@@ -137,7 +138,7 @@ function tally(values: string[]): [string, number][] {
 
 function summary(label: string, homepage: Story[], outcomes: Map<string, Outcome>, lost: Record<string, number>): string[] {
   const rows = homepage.map((s) => outcomes.get(s.id)).filter((o): o is Outcome => Boolean(o));
-  const withPhoto = rows.filter((o) => o.photo).length;
+  const withPhoto = rows.filter((o) => o.photo || hasPhoto(o.why)).length;
   const lines = [`${label}: ${withPhoto} of ${rows.length} front-page stories have a photo (${rows.length ? Math.round((100 * withPhoto) / rows.length) : 0}%).`];
   lines.push("Why, front page:");
   for (const [reason, n] of tally(rows.map((o) => o.why.replace(/"[^"]*"/g, "…").replace(/\d+/g, "n")))) lines.push(`  ${String(n).padStart(4)}  ${reason}`);
