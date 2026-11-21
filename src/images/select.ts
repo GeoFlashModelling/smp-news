@@ -36,7 +36,7 @@ const RETRY_NO_PICK_MS = 3 * 3_600_000;
 /** A logo thumbnail narrower than this is a tiny icon. */
 const LOGO_WIDTH = 200;
 /** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
-const PICKER = 4;
+const PICKER = 5;
 /** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
 const IN_FLIGHT = 2;
 

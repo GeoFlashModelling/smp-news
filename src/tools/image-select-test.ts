@@ -299,6 +299,14 @@ await check("a photo held from before the strict picks is chosen again", () => {
   assert.equal(lib.holding.later?.subject, "Kerch Bridge");
 });
 
+await check("a version 2 library drops its shown-once files and keeps its flags; version 3 keeps both", () => {
+  const saved = { proven: {}, rejected: { "*": ["deer.jpg"] }, once: { "kerch bridge": ["small.jpg"] }, holding: {} };
+  const old = loadLibrary({ ...saved, version: 2 });
+  assert.deepEqual(old.once, {});
+  assert.deepEqual(old.rejected["*"], ["deer.jpg"]);
+  assert.deepEqual(loadLibrary({ ...saved, version: 3 }).once["kerch bridge"], ["small.jpg"]);
+});
+
 await check("old chosen: memories are ignored", () => {
   const lib = loadLibrary({
     version: 7,
