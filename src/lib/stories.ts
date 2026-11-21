@@ -428,6 +428,12 @@ export function sectionCards(list: Story[], top: Story[], ok: (s: Story) => bool
   return cards;
 }
 
+/** Front-page stories, in reading order: they choose pictures first. */
+export function frontStories(stories: Story[], now: Date, writable: (s: Story) => boolean = () => true): Story[] {
+  const front = frontPage(stories, now, writable);
+  return [...front.top, ...front.alsoLeading, ...front.interesting, ...[...front.bySection.values()].flatMap((list) => sectionCards(list, front.top, writable))];
+}
+
 /** Single-report headlines listed on each section page. */
 export const SECTION_HEADLINES = 60;
 

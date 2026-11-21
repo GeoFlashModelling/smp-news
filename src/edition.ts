@@ -5,7 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { geminiUsage, type ModelUsage } from "./ai/gemini.js";
 import { summarisable, summariseStories, type StoryWriteup } from "./ai/summarise.js";
 import { isLocal, loadSources, type Source } from "./config/sources.js";
-import { mergePictureWork, SHARD_FILES, type PictureShard } from "./images/merge.js";
+import { mergePictureWork, SHARD_FILES, traceSummary, type PictureShard } from "./images/merge.js";
 import { PICTURE_MODEL } from "./images/ollama.js";
 import { selectPhotos, type PictureOptions } from "./images/select.js";
 import { applyBlocklist, loadBlocklist } from "./lib/blocklist.js";
@@ -18,7 +18,7 @@ import { keepStoryIds } from "./lib/identity.js";
 import { normalise, type Item } from "./lib/normalise.js";
 import { loadQuiz } from "./lib/quiz.js";
 import { loadWeather } from "./lib/weather.js";
-import { buildStories, fileByTitle, frontPage, sectionCards, shownStories, type Story } from "./lib/stories.js";
+import { buildStories, fileByTitle, frontPage, frontStories, sectionCards, shownStories, type Story } from "./lib/stories.js";
 import { saveState } from "./lib/state-file.js";
 import { generateSite } from "./site/generate.js";
 import { reviewList } from "./site/review.js";
@@ -54,12 +54,6 @@ function addUsage(a: Record<string, ModelUsage>, b: Record<string, ModelUsage>):
     if (use.paidTokens) into.paidTokens = [(into.paidTokens?.[0] ?? 0) + use.paidTokens[0], (into.paidTokens?.[1] ?? 0) + use.paidTokens[1]];
   }
   return sum;
-}
-
-/** Front-page stories, in reading order: they choose pictures first. */
-function frontStories(stories: Story[], now: Date): Story[] {
-  const front = frontPage(stories, now, writable);
-  return [...front.top, ...front.alsoLeading, ...front.interesting, ...[...front.bySection.values()].flatMap((list) => sectionCards(list, front.top, writable))];
 }
 
 /** Feeds, grouping, story IDs and summaries. */
@@ -120,7 +114,7 @@ async function buildEdition(sources: Source[], started: number): Promise<{ now: 
 /** Pictures (or the merged pictures of several machines), then the site, the review list and this edition's numbers. */
 async function publish(sources: Source[], now: Date, itemCount: number, stories: Story[], meta: Handoff["meta"], picturesFrom: number, options: PictureOptions, shards: PictureShard[]): Promise<void> {
   const extras = Promise.all([loadFacts(now), loadWeather(), loadQuiz(resolve(process.env.QUIZ_STATE ?? ".cache/quiz.json"), now)]);
-  const onFront = frontStories(stories, now);
+  const onFront = frontStories(stories, now, writable);
   const run = await selectPhotos(shownStories(stories), paths.images, paths.library, paths.flags, now, { ...options, onFront });
   for (const story of stories) story.photo = run.photos.get(story.id);
   const photosAt = Date.now();
@@ -133,7 +127,7 @@ async function publish(sources: Source[], now: Date, itemCount: number, stories:
   const multi = stories.filter((s) => s.independent >= 2);
   const counts = { ...run.counts, elsewhere: run.counts.elsewhere + shards.reduce((n, s) => n + s.counts.elsewhere, 0) };
   const calls = shards.reduce((n, s) => n + s.model.calls, 0);
-  if (shards.length) console.log(`Picture model ${PICTURE_MODEL} on ${shards.length} machines: ${calls} calls, ${calls ? (shards.reduce((n, s) => n + s.model.ms, 0) / calls / 1000).toFixed(1) : "0"} s each.`);
+  if (shards.length) console.log(`Picture model ${PICTURE_MODEL} on ${shards.length} machines: ${calls} calls, ${calls ? (shards.reduce((n, s) => n + s.model.ms, 0) / calls / 1000).toFixed(1) : "0"} s each. Stories: ${traceSummary(shards) || "no reasons recorded"}.`);
   const done = Date.now();
   const ms = meta.stageMs.feeds + meta.stageMs.summaries + (done - picturesFrom);
   console.log(`Edition ${now.toISOString()}: ${meta.feeds.ok}/${meta.feeds.total} feeds OK, ${itemCount} items, ${stories.length} stories (${multi.length} multi-source), ${meta.grouping}, photos for ${run.photos.size} (subject or place ${counts.event}, medical ${counts.broad}, refused as elsewhere ${counts.elsewhere}; ${multi.filter((s) => s.photo).length}/${multi.length} multi-source), ${meta.summaryNote}, ${files} files in ${ms} ms.`);
@@ -168,8 +162,8 @@ async function main(): Promise<void> {
       for (const [from, to] of [[paths.images, SHARD_FILES.cache], [paths.library, SHARD_FILES.library]] as const) await copyFile(from, join(out, to)).catch(() => undefined);
       paths.images = join(out, SHARD_FILES.cache);
       paths.library = join(out, SHARD_FILES.library);
-      const run = await selectPhotos(shownStories(stories), paths.images, paths.library, paths.flags, now, { onFront: frontStories(stories, now), shard: { index, count }, minutes: Number(process.env.PICTURE_MINUTES) || undefined });
-      await saveState(join(out, SHARD_FILES.result), { owned: run.owned, counts: run.counts, model: run.model } satisfies PictureShard);
+      const run = await selectPhotos(shownStories(stories), paths.images, paths.library, paths.flags, now, { onFront: frontStories(stories, now, writable), shard: { index, count }, minutes: Number(process.env.PICTURE_MINUTES) || undefined });
+      await saveState(join(out, SHARD_FILES.result), { owned: run.owned, counts: run.counts, model: run.model, trace: run.trace } satisfies PictureShard);
       return;
     }
     const shards = await mergePictureWork(PICTURE_WORK, paths.images, paths.library, now);

@@ -2,13 +2,26 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageCache } from "./cache.js";
 import { isRejected, openLibrary, saveLibrary, type PhotoLibrary } from "./library.js";
-import type { PhotoCounts } from "./select.js";
+import type { PhotoCounts, PictureTrace } from "./select.js";
 
 /** What each picture machine leaves for the publish job, beside its copies of the search cache and photo library. */
 export interface PictureShard {
   owned: string[];
   counts: PhotoCounts;
   model: { calls: number; ms: number };
+  trace?: PictureTrace;
+}
+
+/** "picked: 12, none: 40 …" for the edition log, from every machine's reasons. */
+export function traceSummary(shards: PictureShard[]): string {
+  const outcomes: Record<string, number> = {};
+  for (const shard of shards) {
+    for (const reason of Object.values(shard.trace?.why ?? {})) {
+      const kind = reason.split(":")[0]!;
+      outcomes[kind] = (outcomes[kind] ?? 0) + 1;
+    }
+  }
+  return Object.entries(outcomes).sort((a, b) => b[1] - a[1]).map(([kind, n]) => `${kind} ${n}`).join(", ");
 }
 
 export const SHARD_FILES = { cache: "images.json", library: "photo-library.json", result: "result.json" };

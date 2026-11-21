@@ -17,7 +17,8 @@
     "cluster-report": "tsx src/tools/cluster-report.ts",
     "cluster-eval": "tsx src/tools/cluster-eval.ts",
     "ai-test": "tsx src/tools/ai-test.ts",
-    "image-test": "tsx src/tools/image-select-test.ts"
+    "image-test": "tsx src/tools/image-select-test.ts",
+    "picture-check": "tsx src/tools/picture-check.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

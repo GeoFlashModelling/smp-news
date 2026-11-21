@@ -46,6 +46,13 @@ export interface PictureRun {
   /** Stories this run was responsible for. */
   owned: string[];
   model: { calls: number; ms: number };
+  trace: PictureTrace;
+}
+
+/** Why each story has its photo or none, and where candidate searches and photos were lost (`npm run picture-check`). */
+export interface PictureTrace {
+  why: Record<string, string>;
+  lost: Record<string, number>;
 }
 
 export interface PhotoCounts {
@@ -94,11 +101,16 @@ export async function gatherCandidates(
   findMore: (search: string) => Promise<Photo[]>,
   ok: (photo: Photo) => boolean,
   used: Set<string>,
+  lose: (reason: string) => void = () => {},
 ): Promise<{ hint: string; photo: Photo }[]> {
   const offered: { hint: string; photo: Photo }[] = [];
   const offer = (hint: string, photo: Photo): boolean => {
     if (offered.length >= MAX_CANDIDATES || offered.some((o) => fileKey(o.photo.src) === fileKey(photo.src))) return false;
-    if (blocked(lib, hint, photo, used) || !ok(photo)) return false;
+    if (blocked(lib, hint, photo, used)) {
+      lose("photo: on the page already, flagged or shown once");
+      return false;
+    }
+    if (!ok(photo)) return false;
     offered.push({ hint, photo });
     return true;
   };
@@ -107,7 +119,9 @@ export async function gatherCandidates(
     const proven = lib.proven[subjectKey(search)];
     if (proven && offer(search, proven)) continue;
     let taken = 0;
-    for (const photo of await findMore(search)) {
+    const found = await findMore(search);
+    if (!found.length) lose("search: found nothing");
+    for (const photo of found) {
       if (taken >= PER_SEARCH) break;
       if (offer(search, photo)) taken++;
     }
@@ -163,6 +177,8 @@ export async function selectPhotos(
   const model = pictureModel(minutes);
   const eye = minutes > 0 ? looker() : null;
   const front = new Set((options.onFront ?? []).map((s) => s.id));
+  const trace: PictureTrace = { why: {}, lost: {} };
+  const lose = (reason: string) => (trace.lost[reason] = (trace.lost[reason] ?? 0) + 1);
   let owned: Story[] = [];
   try {
     const live = new Set(shown.map((story) => story.id));
@@ -179,9 +195,13 @@ export async function selectPhotos(
     const choose = async (story: Story): Promise<void> => {
       const text = storyWords(story);
       const legal = isLegalRisk(story.items);
+      const why = (reason: string) => (trace.why[story.id] = reason);
       const take = (photo: Photo): boolean => {
         // Checked again after every wait: the other story in flight may have taken the file meanwhile.
-        if (used.has(fileKey(photo.src))) return false;
+        if (used.has(fileKey(photo.src))) {
+          why("none: another story took the file meanwhile");
+          return false;
+        }
         photos.set(story.id, photo);
         used.add(fileKey(photo.src));
         return true;
@@ -193,6 +213,7 @@ export async function selectPhotos(
       };
       const held = lib.holding[story.id];
       if (held && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal) && (await looked(held.photo))) {
+        why(`kept: "${held.subject}"`);
         if (take(held.photo)) counts.event++;
         return;
       }
@@ -200,6 +221,7 @@ export async function selectPhotos(
 
       if (deathRoute(story) === "quiet") {
         const quiet = await quietDeath(story, lib, cache, now, used, legal);
+        if (quiet) why(`death: ${quiet.kind} "${quiet.subject}"`);
         if (quiet && take(quiet.photo)) {
           if (quiet.kind === "portrait") {
             keep(lib, story, quiet.subject, quiet.photo, true, now);
@@ -210,13 +232,20 @@ export async function selectPhotos(
       }
 
       const declined = cache.get<{ at: string; reports: number }>(`nopick:${story.id}`);
-      if (declined && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) return;
-      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked);
+      if (declined && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) {
+        why("none: waiting after an earlier none");
+        return;
+      }
+      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose);
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
       if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length });
       if (!chosen || chosen === "none") return;
       const person = chosen.photo.person === true || isPersonName(chosen.hint);
-      if (used.has(fileKey(chosen.photo.src))) return;
+      if (used.has(fileKey(chosen.photo.src))) {
+        why("none: another story took the file meanwhile");
+        return;
+      }
+      why(`picked: "${chosen.hint}"`);
       const photo = keep(lib, story, chosen.hint, chosen.photo, person, now);
       if (take(photo)) counts.event++;
     };
@@ -239,7 +268,7 @@ export async function selectPhotos(
     await cache.save();
     await saveLibrary(libraryFile, lib);
   }
-  return { photos, counts, owned: owned.map((s) => s.id), model: { calls: model.calls, ms: model.ms } };
+  return { photos, counts, owned: owned.map((s) => s.id), model: { calls: model.calls, ms: model.ms }, trace };
 }
 
 function fits(photo: Photo, story: Story, text: string, legal: boolean): boolean {
@@ -314,28 +343,62 @@ async function chooseByModel(
   used: Set<string>,
   counts: PhotoCounts,
   looked: (photo: Photo) => Promise<boolean>,
+  why: (reason: string) => void,
+  lose: (reason: string) => void,
 ): Promise<{ hint: string; photo: Photo } | "none" | null> {
   const told = storyForModel(story);
-  if (!told) return null;
+  if (!told) {
+    why("none: no outlet lets AI read it");
+    return null;
+  }
   const searches = await pictureSearches(model, told);
-  if (!searches) return null;
+  if (!searches) {
+    why("none: the model gave no searches (time up or unavailable)");
+    return null;
+  }
+  const safe = safeSearches(searches, text);
+  for (const search of searches) {
+    if (safe.includes(search)) continue;
+    if (!usableQuery(search)) lose("search: incident or person word");
+    else if (!groundedSearch(search, text)) lose("search: a capitalised word not in the story");
+    else if (namesPerson(search)) lose("search: looks like a person's name");
+    else lose("search: more than three");
+  }
   const people = legal ? [] : namedPeople(story);
   const offered = await gatherCandidates(
-    [...safeSearches(searches, text), ...people],
+    [...safe, ...people],
     lib,
     (search) => morePhotos(search, legal, cache, budget),
-    (photo) => !lookedWrong(cache, story.id, photo) && accept(photo, story, text, legal, counts),
+    (photo) => {
+      if (lookedWrong(cache, story.id, photo)) {
+        lose("photo: refused by the photo check before");
+        return false;
+      }
+      return accept(photo, story, text, legal, counts, lose);
+    },
     used,
+    lose,
   );
+  if (!offered.length) {
+    why(`none: nothing to offer from ${safe.length + people.length} searches`);
+    return "none";
+  }
   // A pick the photo check refuses is taken out and the model picks again from the rest.
   for (let tries = 0; tries < PICKS_CHECKED && offered.length; tries++) {
     const pick = await pickPhoto(model, told, offered.map((o) => o.photo));
-    if (pick === null) return null;
-    if (pick === 0) return "none";
+    if (pick === null) {
+      why("none: the model gave no pick (time up or unavailable)");
+      return null;
+    }
+    if (pick === 0) {
+      why(`none: the model said none of ${offered.length}`);
+      return "none";
+    }
     const chosen = offered[pick - 1]!;
     if (await looked(chosen.photo)) return chosen;
     offered.splice(pick - 1, 1);
   }
+  why("none: the photo check refused the picks");
   return "none";
 }
 
@@ -354,14 +417,24 @@ function sharesWord(photo: Photo, story: Story): boolean {
     .some((w) => w.length >= 4 && !/^\d+$/.test(w) && !PLAIN.has(w) && (have.has(w) || have.has(`${w}s`) || (w.endsWith("s") && have.has(w.slice(0, -1)))));
 }
 
-function accept(photo: Photo, story: Story, text: string, legal: boolean, counts: PhotoCounts): boolean {
-  if (!longEnoughToShow(photo) || !realPhoto(photo) || !sharesWord(photo, story)) return false;
-  if (otherPerson(photo, text) || (legal && (photo.person === true || isPersonName(photo.subject)))) return false;
-  if (shotElsewhere(photo, story)) {
-    counts.elsewhere++;
-    return false;
-  }
-  return true;
+function accept(photo: Photo, story: Story, text: string, legal: boolean, counts: PhotoCounts, lose: (reason: string) => void): boolean {
+  const reason = !longEnoughToShow(photo)
+    ? "too small"
+    : !realPhoto(photo)
+      ? "not a camera photo (PNG or odd shape)"
+      : !sharesWord(photo, story)
+        ? "title shares no headline word"
+        : otherPerson(photo, text)
+          ? "shows a person"
+          : legal && (photo.person === true || isPersonName(photo.subject))
+            ? "a person, and the story is a legal risk"
+            : shotElsewhere(photo, story)
+              ? "shot somewhere else"
+              : null;
+  if (!reason) return true;
+  if (reason === "shot somewhere else") counts.elsewhere++;
+  lose(`photo: ${reason}`);
+  return false;
 }
 
 async function morePhotos(hint: string, legal: boolean, cache: ImageCache, budget: SearchBudget): Promise<Photo[]> {
