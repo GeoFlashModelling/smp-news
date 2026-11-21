@@ -24,7 +24,8 @@ import {
 } from "./library.js";
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { clipStats, photoScores } from "./clip.js";
-import { isCrimeStory, looksLikePolice, policePhotos } from "./standin.js";
+import { isCrimeStory, looksLikePolice, policePhotos, storyOrder } from "./standin.js";
+import { ladderPools, poolPhotos, showsPool } from "./ladder.js";
 import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
@@ -32,11 +33,12 @@ const COMMONS_SEARCHES_PER_EDITION = 300;
 const OPENVERSE_SEARCHES_PER_EDITION = 60;
 const SEARCH_MINUTES = 11;
 const RETRY_NO_PICK_MS = 3 * 3_600_000;
-/** Police-vehicle photos a front-page crime story may put to the photo check before it goes without. */
 /** A logo thumbnail narrower than this is a tiny icon. */
 const LOGO_WIDTH = 200;
+/** Photos of one related pool CLIP looks at for a story before it tries the next pool. */
+const POOL_CHECKS = 4;
 /** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
-const PICKER = 5;
+const PICKER = 6;
 /** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
 const IN_FLIGHT = 2;
 
@@ -79,6 +81,8 @@ export interface PhotoCounts {
   standIn: number;
   /** Stories given the logo of a company or product they name, having found no photo. */
   logo: number;
+  /** Stories given a photo of their topic or place (`ladder.ts`). */
+  related: number;
 }
 
 /** A quiet death can take a portrait or a medical photo. A shooting, stabbing or murder is searched like any other story. */
@@ -190,7 +194,7 @@ export async function selectPhotos(
   const cache = await ImageCache.open(searchCacheFile, now);
   const lib = await openLibrary(libraryFile);
   const photos = new Map<string, Photo>();
-  const counts: PhotoCounts = { event: 0, broad: 0, elsewhere: 0, standIn: 0, logo: 0 };
+  const counts: PhotoCounts = { event: 0, broad: 0, elsewhere: 0, standIn: 0, logo: 0, related: 0 };
   const used = new Set<string>();
   // Openverse allows few requests, so machines working at once share one edition's allowance.
   const budget: SearchBudget = { commons: COMMONS_SEARCHES_PER_EDITION, openverse: Math.floor(OPENVERSE_SEARCHES_PER_EDITION / shards), until: Date.now() + minutes * 60_000 };
@@ -241,6 +245,18 @@ export async function selectPhotos(
         }
         return null;
       };
+      /** A related photo (`ladder.ts`): its topic, else its place, from the first pool with a free file that shows it. */
+      const related = async (story: Story, crime: boolean): Promise<Photo | null> => {
+        for (const pool of ladderPools(story, await storyEntities(story, cache), crime)) {
+          let checks = 0;
+          for (const photo of storyOrder(story.id, await poolPhotos(pool, cache), (p) => p.src)) {
+            if (blocked(lib, pool.subject, photo, used)) continue;
+            if (await showsPool(photo, pool, cache)) return photo;
+            if (++checks >= POOL_CHECKS) break;
+          }
+        }
+        return null;
+      };
       /** The logo of the first company, product or team the story names that is free and passes the check. */
       const logoFor = async (story: Story): Promise<Photo | null> => {
         for (const { photo } of await entityLogos(await storyEntities(story, cache), cache)) {
@@ -257,9 +273,10 @@ export async function selectPhotos(
       const held = lib.holding[story.id];
       // A stand-in reaches the publishing run by being held; the picture machines look for a real photo first.
       if (held?.photo.standIn && minutes <= 0 && !heldBlocked(lib, held.subject, held.photo, used)) {
-        why(`${held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
+        why(`${held.photo.related ? "related" : held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
         if (take(held.photo)) {
-          if (held.photo.logo) counts.logo++;
+          if (held.photo.related) counts.related++;
+          else if (held.photo.logo) counts.logo++;
           else counts.standIn++;
         }
         return;
@@ -294,16 +311,19 @@ export async function selectPhotos(
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
       if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length, picker: PICKER });
       if (!chosen || chosen === "none") {
-        // Given out after every story has chosen, one story at a time in reading order, so two crime stories in the
-        // same state take the same files every edition.
-        // A crime story takes its police vehicle; any other story the logo of a company or product it names.
+        // Given out after every story has chosen, one story at a time in reading order, so two stories on the same
+        // topic or place take the same files every edition.
+        // A crime story takes its police vehicle, else a court or its place; any other story a photo of its topic or
+        // place, else the logo of a company or product it names (owner: a photo first, the logo only after).
         standIns.set(story.id, async () => {
           const crime = isCrimeStory(story, legal);
-          const vague = crime ? await standIn(story) : await logoFor(story);
+          const vague = (crime ? await standIn(story) : null) ?? (await related(story, crime)) ?? (crime ? null : await logoFor(story));
           if (vague && take(vague)) {
-            why(`${crime ? "stand-in" : "logo"}: "${vague.subject}"`);
-            if (crime) counts.standIn++;
-            else counts.logo++;
+            const kind = vague.related ? "related" : vague.logo ? "logo" : "stand-in";
+            why(`${kind}: "${vague.subject}"`);
+            if (kind === "related") counts.related++;
+            else if (kind === "logo") counts.logo++;
+            else counts.standIn++;
             lib.holding[story.id] = { subject: vague.subject, photo: vague, at: now.toISOString() };
           }
         });

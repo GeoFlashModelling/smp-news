@@ -11,6 +11,7 @@ import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
+import { ladderPools, topicsOf } from "../images/ladder.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -98,6 +99,18 @@ await check("a crime story's stand-in is its own state's police, and none when t
   assert.equal(policeOf(story(["Man charged after Kununurra break-in"], "local-wa")), "WA");
   assert.ok(isCrimeStory(story(["Man hospitalised following stabbing in Melbourne CBD"], "local-vic"), false));
   assert.ok(!isCrimeStory(story(["Melbourne Storm boss admits coach's future holding up deals"], "sport"), false));
+});
+
+await check("a story with no photo of its own takes its topic, then its place; a crime story only a court or place", () => {
+  const story = (titles: string[], section: string) => ({ ...reports(titles), section }) as Story;
+  const first = (titles: string[], section: string) => topicsOf(story(titles, section))[0]?.subject;
+  assert.equal(first(["Anthropic completes record-breaking initial public offering"], "business"), "Artificial intelligence");
+  assert.equal(first(["Sydney Swans and North Melbourne prepare for AFLW preliminary final"], "sport"), "Australian rules football");
+  assert.equal(first(["Infrastructure That Underpins Tasmanian Ag"], "local-tas"), "Farming");
+  const pools = ladderPools(story(["Teenager charged after Sydney shopping centre stabbings"], "local-nsw"), [], true);
+  assert.deepEqual(pools.map((p) => p.subject), ["Courts", "New South Wales"]);
+  const vote = ladderPools(story(["Victorian election campaign enters final week before polling day"], "local-vic"), [], false);
+  assert.equal(vote[0]?.subject, "Parliament House, Melbourne");
 });
 
 await check("a political party's logo never stands for a story", () => {

@@ -40,6 +40,8 @@ export interface Photo {
   standIn?: boolean;
   /** A company's or product's logo: shown whole on white, never cropped. */
   logo?: boolean;
+  /** A photo of the story's topic or place (`ladder.ts`), not of the event. */
+  related?: boolean;
 }
 
 /** File details asked of Commons: the licence and author for the credit, and the camera's position when recorded. */

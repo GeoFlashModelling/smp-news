@@ -93,9 +93,9 @@ export async function looksLikePolice(photo: Photo, cache: ImageCache): Promise<
 }
 
 /** The order a story tries the files in: fixed for that story, different from the next story's. */
-function storyOrder(storyId: string, files: string[]): string[] {
-  const rank = (f: string) => createHash("sha1").update(`${storyId}|${f}`).digest("hex");
-  return [...files].sort((a, b) => (rank(a) < rank(b) ? -1 : 1));
+export function storyOrder<T>(storyId: string, files: T[], name: (file: T) => string = String): T[] {
+  const rank = new Map(files.map((f) => [f, createHash("sha1").update(`${storyId}|${name(f)}`).digest("hex")]));
+  return [...files].sort((a, b) => (rank.get(a)! < rank.get(b)! ? -1 : 1));
 }
 
 /** The police vehicle photos a crime story may take, in its own fixed order; empty when its state is unclear. */
