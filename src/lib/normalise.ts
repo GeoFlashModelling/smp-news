@@ -46,7 +46,21 @@ export function cleanTitle(title: string, sourceName: string): string {
   return tail.length > 1 && (name.includes(tail) || tail.includes(name)) ? m[1]! : t;
 }
 
-/** Flattens fetched feeds into one de-duplicated list of recent items. */
+/**
+ * A post that lists several stories: live blogs, "As it happened", "WA news for Friday", picture galleries of the
+ * week, briefings and digests. Its headline shares words with many stories, so it mixed them up (21 Nov 2026: a WA
+ * live blog joined the ABC's Eyre Peninsula blog). It is never one story, so it is left out of the edition.
+ */
+const LISTING_TITLE =
+  /\bas it happened\b|^live\s*[:|–—-]|\blive (updates?|blog|coverage)\b|\bnews for (mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(morning|afternoon|evening|daily|weekly|weekend) (briefing|wrap|digest|newsletter)\b|\bnews in brief\b|^the latest (from|on)\b|^the latest:|[-–—|:]\s*the latest$|\bin \d+ (pictures|photos)\b|\b(week|weekend|year) in (pictures|photos|review)\b|\brecap:/i;
+const LISTING_TITLE_CASED = /\b\p{Lu}\p{L}+ Digest\b/u;
+const LISTING_URL = /\/live\/|\/live-blog|-live-blog|news-live-|\/live-updates|-live-updates/i;
+
+export function isListing(title: string, url: string): boolean {
+  return LISTING_TITLE.test(title) || LISTING_TITLE_CASED.test(title) || LISTING_URL.test(url);
+}
+
+/** Flattens fetched feeds into one de-duplicated list of recent items, without listings of several stories. */
 export function normalise(feeds: FeedSnapshot[], sources: Map<string, Source>, now: Date): Item[] {
   const byKey = new Map<string, Item>();
   const oldest = now.getTime() - WINDOW_HOURS * 3600 * 1000;
@@ -59,6 +73,7 @@ export function normalise(feeds: FeedSnapshot[], sources: Map<string, Source>, n
       const published = raw.published ? new Date(raw.published) : null;
       if (!key || !raw.title.trim() || !published || Number.isNaN(published.getTime())) continue;
       if (published.getTime() < oldest || published.getTime() > now.getTime() + FUTURE_TOLERANCE_MS) continue;
+      if (isListing(raw.title, key)) continue;
       const sections = feed.sections as Section[];
       const existing = byKey.get(key);
       if (existing) {
