@@ -3,7 +3,7 @@ import { isLegalRisk } from "../ai/legal-risk.js";
 import type { Story } from "../lib/stories.js";
 import { shotElsewhere } from "./assign.js";
 import { ImageCache } from "./cache.js";
-import { pickPhoto, pictureModel, pictureSearches, storyForModel, type PictureModel } from "./ollama.js";
+import { PICTURE_MODEL, pickPhoto, pictureModel, pictureSearches, storyForModel, type PictureModel } from "./ollama.js";
 import { isDeathStory, MEDICAL, confirmedPerson, deceasedName, medicalFile, violentDeath } from "./ideas.js";
 import {
   blocked,
@@ -25,7 +25,7 @@ import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js
 
 const COMMONS_SEARCHES_PER_EDITION = 300;
 const OPENVERSE_SEARCHES_PER_EDITION = 60;
-const SEARCH_MINUTES = 8;
+const SEARCH_MINUTES = 11;
 const RETRY_NO_PICK_MS = 3 * 3_600_000;
 
 export interface PhotoCounts {
@@ -63,8 +63,8 @@ export function realPhoto(photo: Photo): boolean {
   return shape <= WIDEST && shape >= TALLEST;
 }
 
-const PER_SEARCH = 3;
-const MAX_CANDIDATES = 9;
+const PER_SEARCH = 2;
+const MAX_CANDIDATES = 6;
 
 /**
  * The photos put to the model, in search order. A search whose subject already has a proven photo offers that photo
@@ -190,6 +190,8 @@ export async function selectPhotos(
       used.add(fileKey(photo.src));
       counts.event++;
     }
+    const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
+    console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);
   } finally {
     await cache.save();
     await saveLibrary(libraryFile, lib);

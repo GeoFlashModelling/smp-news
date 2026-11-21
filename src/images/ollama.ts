@@ -9,10 +9,11 @@ import type { Photo } from "./wikimedia.js";
  */
 const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://127.0.0.1:11434";
 export const PICTURE_MODEL = process.env.PICTURE_MODEL ?? "qwen3.5:4b";
+/** GitHub's machines have four slow cores and no graphics card: reading the prompt is most of each call, so it is kept short. */
 const CALL_TIMEOUT_MS = 90_000;
-const REPORTS_SHOWN = 6;
-const TEXT_PER_REPORT = 300;
-const ABOUT_SHOWN = 200;
+const REPORTS_SHOWN = 3;
+const TEXT_PER_REPORT = 160;
+const ABOUT_SHOWN = 90;
 
 export interface PictureModel {
   /** No new model calls after this time (ms since 1970). */
@@ -20,27 +21,30 @@ export interface PictureModel {
   /** Set once the server fails to answer, so the edition stops waiting on it. */
   down: boolean;
   calls: number;
+  ms: number;
 }
 
 export function pictureModel(minutes: number): PictureModel {
-  return { until: Date.now() + minutes * 60_000, down: false, calls: 0 };
+  return { until: Date.now() + minutes * 60_000, down: false, calls: 0, ms: 0 };
 }
 
-/** The story as the model may read it: the written headline and summary, then reports from outlets that allow AI use. */
+/** The story as the model may read it: the written headline, then reports from outlets that allow AI use. */
 export function storyForModel(story: Story): string | null {
   const lines: string[] = [];
   const written = story.writeup?.summary;
-  if (written) lines.push(`Headline: ${written.headline}`, ...written.summary.slice(0, 3).map((c) => c.text));
+  if (written) lines.push(written.headline, written.summary[0]?.text ?? "");
   for (const item of story.items.filter((i) => i.source.ai_input_allowed).slice(0, REPORTS_SHOWN)) {
-    const caption = item.caption ? ` (photo caption: ${item.caption})` : "";
-    lines.push(`- ${item.title}${caption}. ${item.summary.slice(0, TEXT_PER_REPORT)}`.trim());
+    const caption = item.caption ? ` (photo: ${item.caption.slice(0, TEXT_PER_REPORT)})` : "";
+    lines.push(`- ${item.title}${caption}. ${written ? "" : item.summary.slice(0, TEXT_PER_REPORT)}`.trim());
   }
-  return lines.length ? lines.join("\n") : null;
+  const text = lines.filter(Boolean).join("\n");
+  return text || null;
 }
 
 async function ask<T>(model: PictureModel, prompt: string, schema: object): Promise<T | null> {
   if (model.down || Date.now() > model.until) return null;
   model.calls++;
+  const started = Date.now();
   try {
     const res = await fetch(`${OLLAMA_URL}/api/generate`, {
       method: "POST",
@@ -54,6 +58,8 @@ async function ask<T>(model: PictureModel, prompt: string, schema: object): Prom
     console.log(`Picture model unavailable: ${err instanceof Error ? err.message : err}`);
     model.down = true;
     return null;
+  } finally {
+    model.ms += Date.now() - started;
   }
 }
 
@@ -61,14 +67,10 @@ const SEARCH_SCHEMA = { type: "object", properties: { searches: { type: "array",
 
 /** Three or four short searches for a photo that would suit the story, best first; null when the model is unavailable. */
 export async function pictureSearches(model: PictureModel, text: string): Promise<string[] | null> {
-  const prompt = `You choose a news photo from free photo libraries (Wikimedia Commons, Flickr).
+  const prompt = `Give 3 short photo searches (1-4 words) for this news story, best first: a named place, building, venue, team or organisation in the story, else an everyday thing it is about ("police car", "cricket stadium", "data centre"). Never a person's name, a victim, a crime scene or a logo.
 Story:
 ${text}
-
-Give 3 short searches (1-4 words each) for a photo that would suit this story, best first.
-Prefer a named place, building, venue, team or organisation that appears in the story. Otherwise an everyday object or scene the story is about (for example "police car", "cricket stadium", "hospital emergency entrance", "data centre").
-Never a person's name, never a victim, never a crime scene, never a logo or graphic.
-Answer JSON only: {"searches": ["...", "...", "..."]}`;
+JSON: {"searches": ["...", "...", "..."]}`;
   const answer = await ask<{ searches?: unknown }>(model, prompt, SEARCH_SCHEMA);
   if (!answer || !Array.isArray(answer.searches)) return null;
   return answer.searches.filter((s): s is string => typeof s === "string").map((s) => s.replace(/["“”]/g, "").trim()).filter((s) => s.length >= 3 && s.split(/\s+/).length <= 5);
@@ -80,15 +82,12 @@ const PICK_SCHEMA = { type: "object", properties: { photo: { type: "integer" } }
 export async function pickPhoto(model: PictureModel, text: string, photos: Photo[]): Promise<number | null> {
   if (!photos.length) return 0;
   const list = photos.map((p, i) => `${i + 1}. ${p.title ?? p.subject}${p.about ? ` — ${p.about.slice(0, ABOUT_SHOWN)}` : ""}`).join("\n");
-  const prompt = `You choose the photo for a news story. Each photo is described by its own title and description.
+  const prompt = `Pick the photo a careful news editor would put on this story: it shows the place, venue, organisation or thing the story is about. A different place, event, sport or species is wrong; sharing one word is not enough. None suits: 0.
 Story:
 ${text}
-
 Photos:
 ${list}
-
-Choose the photo a careful news editor would put on this story: it shows the place, venue, organisation or thing the story is about. A photo of a different place, a different event, a different sport or a different species is wrong. A photo that only shares one word with the story is wrong. If none suits the story, answer 0.
-Answer JSON only: {"photo": <number>}`;
+JSON: {"photo": <number>}`;
   const answer = await ask<{ photo?: unknown }>(model, prompt, PICK_SCHEMA);
   if (!answer || typeof answer.photo !== "number" || !Number.isInteger(answer.photo)) return null;
   return answer.photo >= 0 && answer.photo <= photos.length ? answer.photo : 0;
