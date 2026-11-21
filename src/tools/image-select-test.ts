@@ -8,7 +8,8 @@ import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
 import { canStore, emptyLibrary, fileKey, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
-import { deathRoute, gatherCandidates, namedPeople, realPhoto, safeSearches } from "../images/select.js";
+import { deathRoute, gatherCandidates, realPhoto, safeSearches } from "../images/select.js";
+import { namesIn } from "../images/wikidata.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -76,16 +77,23 @@ async function check(name: string, fn: () => void | Promise<void>): Promise<void
   }
 }
 
-await check("the model's searches are refused when they name a person or something the story does not", () => {
+await check("the model's searches are refused when they name something the story does not, or a person in a death", () => {
   const text = "Mother of teen fatally shot by WA police breaks silence at inquest into the death of James Hollands in Perth";
-  const kept = safeSearches(["James Hollands memorial", "Perth police station", "Debenhams department store", "police car"], text);
-  assert.deepEqual(kept, ["Perth police station", "police car"]);
-  assert.deepEqual(safeSearches(["Cape Town cricket stadium", "cricket ball", "ball tampering scandal", "cricket pitch"], "Sandpapergate: players speak about the Cape Town Test"), ["Cape Town cricket stadium", "cricket ball", "ball tampering scandal"]);
+  const searches = ["James Hollands memorial", "Perth police station", "Debenhams department store", "police car"];
+  assert.deepEqual(safeSearches(searches, text, true), ["Perth police station", "police car"]);
+  assert.deepEqual(safeSearches(searches, text, false), ["James Hollands memorial", "Perth police station", "police car"]);
+  assert.deepEqual(safeSearches(["Cape Town cricket stadium", "cricket ball", "ball tampering scandal", "cricket pitch"], "Sandpapergate: players speak about the Cape Town Test", false), ["Cape Town cricket stadium", "cricket ball", "ball tampering scandal"]);
 });
 
-await check("a person named in two titles is offered, a byline named once is not", () => {
-  const story = reports(["Xi Jinping praises Anthony Albanese", "Xi Jinping says ties have turned around", "Andrew Feinberg: what Trump wants"]);
-  assert.deepEqual(namedPeople(story), ["Xi Jinping"]);
+await check("names are whole runs of capitalised words, without titles, possessives or sentence openers", () => {
+  const names = namesIn([
+    "Teen charged after two boys stabbed at Castle Towers shopping centre",
+    "NSW gynaecologist Dr Glenn Taylor sentenced",
+    "Dockers take Kodah Edwards and Archie Van Dyk with their first picks in the national draft",
+    "SA Health says hospital wait times rose",
+  ]);
+  for (const name of ["Castle Towers", "Glenn Taylor", "Kodah Edwards", "Archie Van Dyk", "SA Health"]) assert.ok(names.has(name), name);
+  for (const name of ["Teen", "Dr Glenn Taylor", "Kodah Edwards and Archie Van Dyk", "Health"]) assert.ok(!names.has(name), name);
 });
 
 await check("the model only reads reports from outlets that allow AI use", () => {

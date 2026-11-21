@@ -22,6 +22,7 @@ import {
   type PhotoLibrary,
 } from "./library.js";
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
+import { entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
 const COMMONS_SEARCHES_PER_EDITION = 300;
@@ -88,7 +89,7 @@ export function realPhoto(photo: Photo): boolean {
 }
 
 const PER_SEARCH = 2;
-const MAX_CANDIDATES = 6;
+const MAX_CANDIDATES = 8;
 
 /**
  * The photos put to the model, in search order. A search whose subject already has a proven photo offers that photo
@@ -153,9 +154,10 @@ function keep(lib: PhotoLibrary, story: Story, subject: string, photo: Photo, pe
 /**
  * One picture decision for the edition. Front-page stories choose first.
  * A held photo stays. A quiet death is a portrait or a medical photo. For everything else the picture model writes
- * searches; each is a proven file or a Wikipedia, Commons or Openverse search; the safe photos found are put to the
- * model, which picks one or none. No pick, or no model this edition, leaves the story without a photo, the page draws
- * the section artwork, and the story is tried again next edition.
+ * searches; each is a proven file or a Wikipedia, Commons or Openverse search; the safe photos found, with the photos
+ * of what the story names (Wikidata), are put to the model, which picks one or none. A story the model may not read,
+ * or could not answer for, takes the first fitting photo of something it names. No pick leaves the section artwork,
+ * and the story is tried again next edition.
  */
 export async function selectPhotos(
   shown: Story[],
@@ -185,6 +187,7 @@ export async function selectPhotos(
     settle(lib, await readFlags(flagsFile), live, now, isPersonName);
     const ordered = [...new Map([...(options.onFront ?? []), ...shown].filter((s) => live.has(s.id)).map((s) => [s.id, s])).values()];
     owned = options.shard ? ordered.filter((_, i) => i % shards === options.shard!.index) : ordered;
+    if (minutes > 0) await prefetchEntities(owned, cache);
     // Another machine's stories keep their held photos: this one must not take those files.
     const mine = new Set(owned.map((s) => s.id));
     for (const story of ordered) {
@@ -236,16 +239,16 @@ export async function selectPhotos(
         why("none: waiting after an earlier none");
         return;
       }
-      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose);
+      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose, now);
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
       if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length });
       if (!chosen || chosen === "none") return;
-      const person = chosen.photo.person === true || isPersonName(chosen.hint);
       if (used.has(fileKey(chosen.photo.src))) {
         why("none: another story took the file meanwhile");
         return;
       }
-      why(`picked: "${chosen.hint}"`);
+      why(`${chosen.by === "model" ? "picked" : "named"}: "${chosen.hint}"`);
+      const person = chosen.photo.person === true || (!chosen.photo.entity && isPersonName(chosen.hint));
       const photo = keep(lib, story, chosen.hint, chosen.photo, person, now);
       if (take(photo)) counts.event++;
     };
@@ -273,9 +276,21 @@ export async function selectPhotos(
 
 function fits(photo: Photo, story: Story, text: string, legal: boolean): boolean {
   if (!longEnoughToShow(photo) || !realPhoto(photo)) return false;
-  if (otherPerson(photo, text)) return false;
-  if (legal && (photo.person === true || isPersonName(photo.subject))) return false;
+  if (showsOther(photo, text)) return false;
+  if (legal && showsPerson(photo)) return false;
   return !shotElsewhere(photo, story);
+}
+
+/**
+ * The photo shows someone the story does not name. A photo of something the story names (`photo.entity`) was matched
+ * to the story already: "Qantas Airways" is not a person's name missing from a Qantas story.
+ */
+function showsOther(photo: Photo, text: string): boolean {
+  return !photo.entity && otherPerson(photo, text);
+}
+
+function showsPerson(photo: Photo): boolean {
+  return photo.person === true || (!photo.entity && isPersonName(photo.subject));
 }
 
 /** A held photo stays while the story still talks about what it was found for; a story that drifted chooses again. */
@@ -288,6 +303,8 @@ function stillAbout(subject: string, text: string): boolean {
 const MODEL_SEARCHES = 3;
 const PICKS_CHECKED = 2;
 const PEOPLE_OFFERED = 2;
+/** A person's portrait is offered when two reports, or the written headline, name them. */
+const PERSON_MENTIONS = 2;
 
 /** Capitalised words the model put in a search must be in the story: "Debenhams" is not David Jones. */
 export function groundedSearch(search: string, text: string): boolean {
@@ -302,35 +319,38 @@ function namesPerson(search: string): boolean {
   return [...search.matchAll(NAME_RUN)].some((m) => isPersonName(m[0]));
 }
 
-/** The model's searches that may be run: no person, no incident, nothing the story does not name. */
-export function safeSearches(searches: string[], text: string): string[] {
-  return searches.filter((s) => usableQuery(s) && groundedSearch(s, text) && !namesPerson(s)).slice(0, MODEL_SEARCHES);
-}
-
 /**
- * People named by full name in at least two reports' titles or captions, most often named first. Their Wikipedia
- * portrait is offered to the model with the other photos; a byline named once is not.
+ * The model's searches that may be run: no incident, nothing the story does not name. A person's name may be searched
+ * (the photo must then show that person, `otherPerson`), except in a careful story (a death or a legal risk), where
+ * the picture stays general.
  */
-export function namedPeople(story: Story): string[] {
-  const count = new Map<string, number>();
-  const tally = (text: string, weight: number) => {
-    const seen = new Set<string>();
-    for (const match of text.matchAll(NAME_RUN)) {
-      const name = match[0].replace(/['’]s$/u, "");
-      if (seen.has(name) || !isPersonName(name)) continue;
-      seen.add(name);
-      count.set(name, (count.get(name) ?? 0) + weight);
-    }
-  };
-  for (const item of story.items) tally(`${item.title}. ${item.caption ?? ""}`, 1);
-  // The written headline names the main person when the reports do.
-  if (story.writeup?.summary?.headline) tally(story.writeup.summary.headline, 2);
-  return [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([name]) => name).slice(0, PEOPLE_OFFERED);
+export function safeSearches(searches: string[], text: string, careful: boolean): string[] {
+  return searches.filter((s) => usableQuery(s) && groundedSearch(s, text) && !(careful && namesPerson(s))).slice(0, MODEL_SEARCHES);
 }
 
 /**
- * The model writes the searches; the safe photos they find, and a named person's portrait when the story names them
- * and may show people, are put to the model, which picks one or none ("none"). Null when the model gave no answer.
+ * The photos of what the story names (`wikidata.ts`), in the order they are offered: things and places first, then
+ * people named in two reports (not in a careful story), then whole states and countries last.
+ */
+export async function namedCandidates(
+  story: Story,
+  careful: boolean,
+  cache: ImageCache,
+  now: Date,
+): Promise<{ photos: Map<string, Photo>; broad: Set<string> }> {
+  const entities = await storyEntities(story, cache);
+  const photos = await entityPhotos(entities, cache, now);
+  const pick = (want: (e: Entity) => boolean) => entities.filter((e) => want(e) && photos.has(e));
+  const people = careful ? [] : pick((e) => e.kind === "person" && e.mentions >= PERSON_MENTIONS).slice(0, PEOPLE_OFFERED);
+  const broad = pick((e) => e.kind !== "person" && isBroad(e));
+  const order = [...pick((e) => e.kind !== "person" && !isBroad(e)), ...people, ...broad];
+  return { photos: new Map(order.map((e) => [e.name, photos.get(e)!])), broad: new Set(broad.map((e) => e.name)) };
+}
+
+/**
+ * The model writes searches; their safe photos and the photos of what the story names are put to the model, which
+ * picks one or none ("none"). A story no outlet lets AI read, or one the model could not answer for, takes the first
+ * fitting photo of something it names (not a whole state or country). Null when there is nothing to show yet.
  */
 async function chooseByModel(
   story: Story,
@@ -345,42 +365,47 @@ async function chooseByModel(
   looked: (photo: Photo) => Promise<boolean>,
   why: (reason: string) => void,
   lose: (reason: string) => void,
-): Promise<{ hint: string; photo: Photo } | "none" | null> {
+  now: Date,
+): Promise<{ hint: string; photo: Photo; by: "model" | "name" } | "none" | null> {
+  const careful = legal || isDeathStory(story);
+  const { photos: named, broad } = await namedCandidates(story, careful, cache, now);
+  const fitting = (photo: Photo) => {
+    if (lookedWrong(cache, story.id, photo)) {
+      lose("photo: refused by the photo check before");
+      return false;
+    }
+    return accept(photo, story, text, legal, counts, lose);
+  };
+  const byName = async (reason: string) => {
+    const hints = [...named.keys()].filter((hint) => !broad.has(hint));
+    const offered = await gatherCandidates(hints, lib, async (hint) => [named.get(hint)!], fitting, used, lose);
+    for (const o of offered) if (await looked(o.photo)) return { ...o, by: "name" as const };
+    why(reason);
+    return null;
+  };
   const told = storyForModel(story);
-  if (!told) {
-    why("none: no outlet lets AI read it");
-    return null;
-  }
+  if (!told) return byName("none: no outlet lets AI read it, and nothing it names has a fitting photo");
   const searches = await pictureSearches(model, told);
-  if (!searches) {
-    why("none: the model gave no searches (time up or unavailable)");
-    return null;
-  }
-  const safe = safeSearches(searches, text);
+  if (!searches) return byName("none: the model gave no searches (time up or unavailable)");
+  const safe = safeSearches(searches, text, careful);
   for (const search of searches) {
     if (safe.includes(search)) continue;
     if (!usableQuery(search)) lose("search: incident or person word");
     else if (!groundedSearch(search, text)) lose("search: a capitalised word not in the story");
-    else if (namesPerson(search)) lose("search: looks like a person's name");
+    else if (careful && namesPerson(search)) lose("search: a person's name in a death or legal story");
     else lose("search: more than three");
   }
-  const people = legal ? [] : namedPeople(story);
+  const hints = [...named.keys()];
   const offered = await gatherCandidates(
-    [...safe, ...people],
+    [...hints.filter((h) => !broad.has(h)), ...safe.filter((s) => !named.has(s)), ...hints.filter((h) => broad.has(h))],
     lib,
-    (search) => morePhotos(search, legal, cache, budget),
-    (photo) => {
-      if (lookedWrong(cache, story.id, photo)) {
-        lose("photo: refused by the photo check before");
-        return false;
-      }
-      return accept(photo, story, text, legal, counts, lose);
-    },
+    async (hint) => (named.has(hint) ? [named.get(hint)!] : morePhotos(hint, legal, cache, budget)),
+    fitting,
     used,
     lose,
   );
   if (!offered.length) {
-    why(`none: nothing to offer from ${safe.length + people.length} searches`);
+    why(`none: nothing to offer from ${safe.length} searches and ${named.size} named things`);
     return "none";
   }
   // A pick the photo check refuses is taken out and the model picks again from the rest.
@@ -395,7 +420,7 @@ async function chooseByModel(
       return "none";
     }
     const chosen = offered[pick - 1]!;
-    if (await looked(chosen.photo)) return chosen;
+    if (await looked(chosen.photo)) return { ...chosen, by: "model" };
     offered.splice(pick - 1, 1);
   }
   why("none: the photo check refused the picks");
@@ -422,11 +447,11 @@ function accept(photo: Photo, story: Story, text: string, legal: boolean, counts
     ? "too small"
     : !realPhoto(photo)
       ? "not a camera photo (PNG or odd shape)"
-      : !sharesWord(photo, story)
+      : !photo.entity && !sharesWord(photo, story)
         ? "title shares no headline word"
-        : otherPerson(photo, text)
+        : showsOther(photo, text)
           ? "shows a person"
-          : legal && (photo.person === true || isPersonName(photo.subject))
+          : legal && showsPerson(photo)
             ? "a person, and the story is a legal risk"
             : shotElsewhere(photo, story)
               ? "shot somewhere else"

@@ -34,6 +34,8 @@ export interface Photo {
   originalHeight?: number;
   /** Set when the file is a portrait of a named person. Storage then needs a known date within five years. */
   person?: boolean;
+  /** The Wikidata item whose own photo this is: something the story names, matched to the story (`wikidata.ts`). */
+  entity?: string;
 }
 
 /** File details asked of Commons: the licence and author for the credit, and the camera's position when recorded. */
