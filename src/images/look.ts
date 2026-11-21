@@ -6,13 +6,14 @@ import type { Photo } from "./wikimedia.js";
 /**
  * A vision model looks at the photo itself before it goes on a front-page story: the picture model only reads file
  * names and descriptions, which is how a deer came to illustrate a cricket story. It runs on Cloudflare Workers AI's
- * free daily allowance (10,000 neurons, about 10 a look; on Cloudflare's free plan a used-up allowance fails, it
- * never bills). A second vision model takes over when the first cannot answer. No answer keeps the picture model's
+ * free daily allowance (10,000 neurons from midnight UTC, about 30 a look). The account is on Cloudflare's free plan,
+ * where a used-up allowance fails and never bills. A second vision model takes over when the first cannot answer. No answer keeps the picture model's
  * choice, as before. (GitHub Models, once a second free service, was retired on 30 July 2026.)
  */
-const VISION_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/meta/llama-4-scout-17b-16e-instruct"];
-/** Per picture machine per edition: four machines and 24 editions a day stay inside the free allowance. */
-const LOOKS_PER_EDITION = 12;
+/** Gemma 4 spends its answer on reasoning and returns nothing (21 Nov 2026), so it only stands in for Llama. */
+const VISION_MODELS = ["@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/google/gemma-4-26b-a4b-it"];
+/** Per picture machine per edition. Answers are kept a week, so most editions need far fewer looks than this. */
+const LOOKS_PER_EDITION = 8;
 const TIMEOUT_MS = 45_000;
 
 interface Service {
@@ -101,7 +102,10 @@ Answer YES or NO first, then at most ten words why.`;
     if (verdict === null) continue;
     eye.asked++;
     eye.by[service.name] = (eye.by[service.name] ?? 0) + 1;
-    if (!verdict) eye.refused++;
+    if (!verdict) {
+      eye.refused++;
+      console.log(`Photo check refused "${photo.title ?? photo.subject}" for "${headline}".`);
+    }
     cache.set(key, verdict);
     return verdict;
   }
