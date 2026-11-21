@@ -39,6 +39,8 @@ async function main(): Promise<void> {
     now = new Date();
     feeds = await fetchAllFeeds(config.sources);
   }
+  // Independent of the stories; each catches its own errors, so waiting for them later is safe.
+  const extras = Promise.all([loadFacts(now), loadWeather(), loadQuiz(resolve(process.env.QUIZ_STATE ?? ".cache/quiz.json"), now)]);
 
   const fedAt = Date.now();
   const failed = feeds.filter((f) => !f.ok);
@@ -86,11 +88,11 @@ async function main(): Promise<void> {
 
   const outDir = resolve(process.env.EDITION_OUT ?? "dist");
   const out = pathToFileURL(`${outDir}/`);
-  const [facts, weather, quiz] = await Promise.all([loadFacts(now), loadWeather(), loadQuiz(resolve(process.env.QUIZ_STATE ?? ".cache/quiz.json"), now)]);
+  const [facts, weather, quiz] = await extras;
   const files = await generateSite(out, stories, front, config.sources, now, { facts, weather, quiz });
   await writeFile(resolve(outDir, "review.json"), `${JSON.stringify(reviewList(onFront, shownStories(stories), now))}\n`);
 
-  console.log(`Edition ${now.toISOString()}: ${feeds.length - failed.length}/${feeds.length} feeds OK, ${items.length} items, ${stories.length} stories (${multi.length} multi-source), ${grouped.note}, photos for ${photos.size} (event ${counts.event}, object ${counts.object}, broad ${counts.broad}, shared ${counts.shared}, refused as elsewhere ${counts.elsewhere}, off the point ${counts.offPoint}; ${multi.filter((s) => s.photo).length}/${multi.length} multi-source), ${summaryNote}, ${files} files in ${Date.now() - started} ms.`);
+  console.log(`Edition ${now.toISOString()}: ${feeds.length - failed.length}/${feeds.length} feeds OK, ${items.length} items, ${stories.length} stories (${multi.length} multi-source), ${grouped.note}, photos for ${photos.size} (subject or place ${counts.event}, medical ${counts.broad}, refused as elsewhere ${counts.elsewhere}; ${multi.filter((s) => s.photo).length}/${multi.length} multi-source), ${summaryNote}, ${files} files in ${Date.now() - started} ms.`);
   const done = Date.now();
   await recordEdition(resolve(process.env.HISTORY ?? ".cache/history.json"), {
     at: now.toISOString(),

@@ -95,96 +95,63 @@ export function mergeByEmbedding(items: Item[], clusters: Cluster[], vectors: (F
     return { cluster, vec: mean(vecs), vecs, regions, countries, names };
   });
 
-  let merges = 0;
-  let moved = true;
-  while (moved) {
-    moved = false;
-    let bestI = -1;
-    let bestJ = -1;
-    let best = 0;
-    for (let i = 0; i < sides.length; i++) {
-      for (let j = i + 1; j < sides.length; j++) {
-        const a = sides[i]!;
-        const b = sides[j]!;
-        if (!a.vec || !b.vec) continue;
-        if (Math.min(a.cluster.items.length, b.cluster.items.length) > MAX_SMALLER) continue;
-        if (a.cluster.first.getTime() - b.cluster.last.getTime() > WINDOW_MS || b.cluster.first.getTime() - a.cluster.last.getTime() > WINDOW_MS) continue;
-        if (disjoint(a.regions, b.regions)) continue;
-        const shared = shares(a.names, b.names) || shares(a.countries, b.countries);
-        if (!shared && (disjoint(a.names, b.names) || disjoint(a.countries, b.countries))) continue;
-        if (contestBlocks(a, b)) continue;
-        const sim = cosine(a.vec, b.vec);
-        const bar = shares(a.regions, b.regions) ? SAME_PLACE_AT : MERGE_AT;
-        if (sim < bar || sim <= best) continue;
-        best = sim;
-        bestI = i;
-        bestJ = j;
-      }
-    }
-    if (bestI < 0) break;
-    const left = sides[bestI]!;
-    const right = sides[bestJ]!;
-    const [keep, drop] = left.cluster.items.length >= right.cluster.items.length ? [left, right] : [right, left];
-    keep.cluster.items.push(...drop.cluster.items);
-    if (drop.cluster.first < keep.cluster.first) keep.cluster.first = drop.cluster.first;
-    if (drop.cluster.last > keep.cluster.last) keep.cluster.last = drop.cluster.last;
-    for (const name of drop.names) keep.names.add(name);
-    for (const region of drop.regions) keep.regions.add(region);
-    for (const country of drop.countries) keep.countries.add(country);
-    keep.vecs.push(...drop.vecs);
-    const vecs = [keep.vec, drop.vec].filter((vec): vec is Float32Array => vec !== null);
-    keep.vec = mean(vecs);
-    sides.splice(sides.indexOf(drop), 1);
-    merges++;
-    moved = true;
-  }
-
-  // A small group can match the closest headlines of a large one while the large average has wandered off.
-  moved = true;
-  while (moved) {
-    moved = false;
-    let bestI = -1;
-    let bestJ = -1;
-    let best = 0;
-    for (let i = 0; i < sides.length; i++) {
-      for (let j = i + 1; j < sides.length; j++) {
-        const a = sides[i]!;
-        const b = sides[j]!;
-        if (Math.min(a.cluster.items.length, b.cluster.items.length) > MAX_SMALLER) continue;
-        if (Math.max(a.vecs.length, b.vecs.length) < 2) continue;
-        if (a.cluster.first.getTime() - b.cluster.last.getTime() > WINDOW_MS || b.cluster.first.getTime() - a.cluster.last.getTime() > WINDOW_MS) continue;
-        if (disjoint(a.regions, b.regions)) continue;
-        const shared = shares(a.names, b.names) || shares(a.countries, b.countries);
-        if (!shared && (disjoint(a.names, b.names) || disjoint(a.countries, b.countries))) continue;
-        if (contestBlocks(a, b)) continue;
-        const [small, large] = a.cluster.items.length <= b.cluster.items.length ? [a, b] : [b, a];
-        let sim = coverage(small.vecs, large.vecs);
-        if (a.cluster.items.length === b.cluster.items.length) sim = Math.max(sim, coverage(large.vecs, small.vecs));
-        const bar = shares(a.regions, b.regions) ? SAME_PLACE_AT : NEAR_AT;
-        if (sim < bar || sim <= best) continue;
-        best = sim;
-        bestI = i;
-        bestJ = j;
-      }
-    }
-    if (bestI < 0) break;
-    const left = sides[bestI]!;
-    const right = sides[bestJ]!;
-    const [keep, drop] = left.cluster.items.length >= right.cluster.items.length ? [left, right] : [right, left];
-    keep.cluster.items.push(...drop.cluster.items);
-    if (drop.cluster.first < keep.cluster.first) keep.cluster.first = drop.cluster.first;
-    if (drop.cluster.last > keep.cluster.last) keep.cluster.last = drop.cluster.last;
-    for (const name of drop.names) keep.names.add(name);
-    for (const region of drop.regions) keep.regions.add(region);
-    for (const country of drop.countries) keep.countries.add(country);
-    keep.vecs.push(...drop.vecs);
-    const vecs = [keep.vec, drop.vec].filter((vec): vec is Float32Array => vec !== null);
-    keep.vec = mean(vecs);
-    sides.splice(sides.indexOf(drop), 1);
-    merges++;
-    moved = true;
-  }
+  // Average against average first. Then closest headlines: a small group can match part of a large one while the
+  // large average has wandered off.
+  const merges = joinPasses(sides, (a, b) => (a.vec && b.vec ? cosine(a.vec, b.vec) : null), MERGE_AT) + joinPasses(sides, nearest, NEAR_AT);
   return { clusters: sides.map((side) => side.cluster), merges };
+}
+
+function nearest(a: Side, b: Side): number | null {
+  if (Math.max(a.vecs.length, b.vecs.length) < 2) return null;
+  const [small, large] = a.cluster.items.length <= b.cluster.items.length ? [a, b] : [b, a];
+  const sim = coverage(small.vecs, large.vecs);
+  return a.cluster.items.length === b.cluster.items.length ? Math.max(sim, coverage(large.vecs, small.vecs)) : sim;
+}
+
+/** Whether two groups may be joined at all, whatever their headlines' similarity. */
+function mayJoin(a: Side, b: Side): boolean {
+  if (Math.min(a.cluster.items.length, b.cluster.items.length) > MAX_SMALLER) return false;
+  if (a.cluster.first.getTime() - b.cluster.last.getTime() > WINDOW_MS || b.cluster.first.getTime() - a.cluster.last.getTime() > WINDOW_MS) return false;
+  if (disjoint(a.regions, b.regions)) return false;
+  const shared = shares(a.names, b.names) || shares(a.countries, b.countries);
+  if (!shared && (disjoint(a.names, b.names) || disjoint(a.countries, b.countries))) return false;
+  return !contestBlocks(a, b);
+}
+
+/** Joins the most similar allowed pair over the bar, again and again until none is left. Returns how many joins. */
+function joinPasses(sides: Side[], similarity: (a: Side, b: Side) => number | null, bar: number): number {
+  let merges = 0;
+  for (;;) {
+    let pair: [Side, Side] | null = null;
+    let best = 0;
+    for (let i = 0; i < sides.length; i++) {
+      for (let j = i + 1; j < sides.length; j++) {
+        const a = sides[i]!;
+        const b = sides[j]!;
+        if (!mayJoin(a, b)) continue;
+        const sim = similarity(a, b);
+        if (sim === null || sim < (shares(a.regions, b.regions) ? SAME_PLACE_AT : bar) || sim <= best) continue;
+        best = sim;
+        pair = [a, b];
+      }
+    }
+    if (!pair) return merges;
+    const [keep, drop] = pair[0].cluster.items.length >= pair[1].cluster.items.length ? pair : [pair[1], pair[0]];
+    join(keep, drop);
+    sides.splice(sides.indexOf(drop), 1);
+    merges++;
+  }
+}
+
+function join(keep: Side, drop: Side): void {
+  keep.cluster.items.push(...drop.cluster.items);
+  if (drop.cluster.first < keep.cluster.first) keep.cluster.first = drop.cluster.first;
+  if (drop.cluster.last > keep.cluster.last) keep.cluster.last = drop.cluster.last;
+  for (const name of drop.names) keep.names.add(name);
+  for (const region of drop.regions) keep.regions.add(region);
+  for (const country of drop.countries) keep.countries.add(country);
+  keep.vecs.push(...drop.vecs);
+  keep.vec = mean([keep.vec, drop.vec].filter((vec): vec is Float32Array => vec !== null));
 }
 
 /** Word grouping, then a local embedding join. If the model is missing, the word grouping is what publishes. */

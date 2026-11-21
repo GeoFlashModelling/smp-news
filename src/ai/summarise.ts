@@ -97,7 +97,7 @@ export function drifted(prev: StoryWriteup, story: Story): boolean {
 const RETRY_GAP_HOURS = 3;
 const MAX_FAILURES = 3;
 
-/** Free key, best writing first. Flash models allow ~20 requests a day each; Flash-Lite ~500 (shared with photo ideas). */
+/** Free key, best writing first. Flash models allow ~20 requests a day each; Flash-Lite ~500. */
 const FREE_FLASH = ["gemini-3.5-flash", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash", "gemini-3-flash-preview"];
 const FREE_LITE = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
 /** Keeps each model under its free per-minute limit (15 a minute for Flash-Lite, fewer for Flash). */

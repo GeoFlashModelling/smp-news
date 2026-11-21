@@ -12,9 +12,10 @@ export interface EditionRecord {
   items: number;
   stories: number;
   multi: number;
-  photos: { total: number; event: number; object: number; broad: number; shared: number; elsewhere: number; offPoint?: number; multiWithPhoto: number };
+  /** `event`: the story's subject, place or thing; `broad`: a medical photo on a death story. */
+  photos: { total: number; event: number; broad: number; elsewhere: number; multiWithPhoto: number };
   summaries?: { multiWritten: number; single: number; written: number; free: number; paid: number; fromArticles: number; failed: number; paidAud: number; dayAud: number; waiting?: number; oldestWaitHours?: number };
-  /** Gemini requests per model, free and paid (summaries, photo ideas, quiz, facts). */
+  /** Gemini requests per model, free and paid (summaries, quiz, facts). */
   ai?: Record<string, ModelUsage>;
   files: number;
 }

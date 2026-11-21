@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { isLegalRisk } from "../ai/legal-risk.js";
 import type { Story } from "../lib/stories.js";
-import { shotElsewhere } from "./assign.js";
 import { ImageCache } from "./cache.js";
+import { confirmedPerson, deceasedName, isDeathStory, medicalPhoto, violentDeath } from "./death.js";
 import { PICTURE_MODEL, pickPhoto, pictureModel, pictureSearches, storyForModel, type PictureModel } from "./ollama.js";
-import { isDeathStory, MEDICAL, confirmedPerson, deceasedName, medicalFile, violentDeath } from "./ideas.js";
+import { shotElsewhere } from "./place.js";
 import {
   blocked,
   canStore,
@@ -29,15 +29,12 @@ const SEARCH_MINUTES = 11;
 const RETRY_NO_PICK_MS = 3 * 3_600_000;
 
 export interface PhotoCounts {
+  /** Photos of the story's subject, place or thing. */
   event: number;
-  object: number;
+  /** Medical photos on stories about a death. */
   broad: number;
-  /** Two stories never share a file. This stays zero. */
-  shared: number;
   /** Photos refused for showing somewhere the story isn't about. */
   elsewhere: number;
-  /** The caption vet is not used. This stays zero. */
-  offPoint: number;
 }
 
 /** A quiet death can take a portrait or a medical photo. A shooting, stabbing or murder is searched like any other story. */
@@ -137,7 +134,7 @@ export async function selectPhotos(
   const cache = await ImageCache.open(searchCacheFile, now);
   const lib = await openLibrary(libraryFile);
   const photos = new Map<string, Photo>();
-  const counts: PhotoCounts = { event: 0, object: 0, broad: 0, shared: 0, elsewhere: 0, offPoint: 0 };
+  const counts: PhotoCounts = { event: 0, broad: 0, elsewhere: 0 };
   const used = new Set<string>();
   const budget: SearchBudget = { commons: COMMONS_SEARCHES_PER_EDITION, openverse: OPENVERSE_SEARCHES_PER_EDITION, until: Date.now() + SEARCH_MINUTES * 60_000 };
   const model = pictureModel(SEARCH_MINUTES);
@@ -352,8 +349,7 @@ async function quietDeath(
       return { photo: { ...found, person: true }, kind: "portrait", subject: name };
     }
   }
-  const row = MEDICAL.find((item) => item.file === medicalFile(story)) ?? MEDICAL[MEDICAL.length - 1];
-  if (!row) return null;
+  const row = medicalPhoto(story);
   const photo = (await findFiles(new Map([[row.file, row.caption]]), cache)).get(row.file) ?? null;
   if (!photo || used.has(fileKey(photo.src)) || isRejected(lib, "*", photo.src)) return null;
   return { photo, kind: "medical", subject: row.caption };

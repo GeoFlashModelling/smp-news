@@ -220,7 +220,7 @@ async function editionEmail(all: EditionRecord[], now: Date): Promise<void> {
         `${fresh.feeds.ok}/${fresh.feeds.total} feeds OK${fresh.feeds.failed.length ? ` (failing: ${fresh.feeds.failed.join(", ")})` : ""}`,
         `${fresh.items} reports grouped into ${fresh.stories} stories; ${fresh.multi} covered by several outlets`,
         ...(s ? [`Summaries: ${s.multiWritten}/${fresh.multi} multi-source stories written, plus ${s.single} single-outlet; ${s.written} new this update (${s.free} free, ${s.paid} paid${s.fromArticles ? `, ${s.fromArticles} from full articles` : ""}), ${s.failed} failed their checks${s.waiting ? `; ${s.waiting} waiting for the free allowance (longest ${s.oldestWaitHours?.toFixed(1) ?? "?"} h)` : ""}`] : []),
-        `Photos: ${fresh.photos.multiWithPhoto}/${fresh.multi} multi-source stories; ${fresh.photos.event} of the subject or place, ${fresh.photos.object} of a key object, ${fresh.photos.broad} topic pictures; ${fresh.photos.shared} shared`,
+        `Photos: ${fresh.photos.multiWithPhoto}/${fresh.multi} multi-source stories; ${fresh.photos.event} of the subject or place, ${fresh.photos.broad} medical photos on death stories`,
         `Paid AI this update: ${aud(paidAud(fresh))}`,
       ]),
     );
@@ -290,7 +290,7 @@ async function nightlyEmail(all: EditionRecord[], now: Date): Promise<void> {
       ...section("Latest edition", [
         `${last.feeds.ok}/${last.feeds.total} feeds OK${last.feeds.failed.length ? ` (failing: ${last.feeds.failed.join(", ")})` : ""}`,
         `${last.items} reports grouped into ${last.stories} stories, ${last.multi} covered by several outlets`,
-        `Photos for ${last.photos.total} stories: ${last.photos.event} of the subject or place (${pct(last.photos.event, last.photos.total)}), ${last.photos.object} of a key object (${pct(last.photos.object, last.photos.total)}), ${last.photos.broad} topic pictures (${pct(last.photos.broad, last.photos.total)}); ${last.photos.shared} had to share; ${last.photos.elsewhere} refused as the wrong place${last.photos.offPoint ? `, ${last.photos.offPoint} as off the point` : ""}`,
+        `Photos for ${last.photos.total} stories: ${last.photos.event} of the subject or place (${pct(last.photos.event, last.photos.total)}), ${last.photos.broad} medical photos on death stories (${pct(last.photos.broad, last.photos.total)}); ${last.photos.elsewhere} refused as the wrong place`,
         ...(last.summaries ? [`Summaries: ${last.summaries.multiWritten}/${last.multi} multi-source stories written, plus ${last.summaries.single} single-outlet`] : []),
       ]),
     );
