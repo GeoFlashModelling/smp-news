@@ -80,7 +80,7 @@ function withCredit(img: string, photo: Photo | undefined): string {
  */
 const TALL_RATIO = 1.25;
 function isTall(story: Story): boolean {
-  return Boolean(story.photo && story.photo.width / story.photo.height < TALL_RATIO);
+  return Boolean(story.photo && !story.photo.logo && story.photo.width / story.photo.height < TALL_RATIO);
 }
 
 /** Display widths for a picture loaded first: the story page's photo, or the front page's lead story. */
@@ -93,7 +93,7 @@ function picture(story: Story, root: string, cls: string, eagerSizes?: string): 
   const p = story.photo;
   if (!p) return `<img class="${cls}" src="${root}assets/sections/${story.section}.svg" alt="" width="640" height="360" ${loading} decoding="async">`;
   const large = eagerSizes && p.large ? ` srcset="${esc(p.src)} 500w, ${esc(p.large)} 960w" sizes="${eagerSizes}"` : "";
-  return `<img class="${cls}${isTall(story) ? " portrait" : ""}" src="${esc(p.src)}"${large} alt="${esc(p.subject)}" width="${p.width}" height="${p.height}" ${loading} decoding="async">`;
+  return `<img class="${cls}${isTall(story) ? " portrait" : ""}${p.logo ? " logo" : ""}" src="${esc(p.src)}"${large} alt="${esc(p.subject)}" width="${p.width}" height="${p.height}" ${loading} decoding="async">`;
 }
 
 /** Our neutral AI headline when the story has a checked summary, otherwise the most representative outlet headline. */

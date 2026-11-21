@@ -9,7 +9,7 @@ import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "
 import { canStore, emptyLibrary, fileKey, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, realPhoto, safeSearches } from "../images/select.js";
-import { namesIn } from "../images/wikidata.js";
+import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
@@ -98,6 +98,13 @@ await check("a crime story's stand-in is its own state's police, and none when t
   assert.equal(policeOf(story(["Man charged after Kununurra break-in"], "local-wa")), "WA");
   assert.ok(isCrimeStory(story(["Man hospitalised following stabbing in Melbourne CBD"], "local-vic"), false));
   assert.ok(!isCrimeStory(story(["Melbourne Storm boss admits coach's future holding up deals"], "sport"), false));
+});
+
+await check("a political party's logo never stands for a story", () => {
+  const item = (types: string[], description: string) => ({ id: "Q1", label: "x", description, links: 50, types });
+  assert.ok(isParty(item(["Q7278"], "")));
+  assert.ok(isParty(item([], "Australian political party")));
+  assert.ok(!isParty(item(["Q4830453"], "Chinese automobile manufacturer")));
 });
 
 await check("names are whole runs of capitalised words, without titles, possessives or sentence openers", () => {

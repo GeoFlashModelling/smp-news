@@ -47,6 +47,9 @@ export interface Entity {
 }
 
 const HUMAN = "Q5";
+const LOGO_MENTIONS = 2;
+const POLITICAL_PARTY = "Q7278";
+export const isParty = (item: WikidataItem) => item.types.includes(POLITICAL_PARTY) || /\bpolitical (party|alliance)\b/i.test(item.description);
 /**
  * Items that are never what a news story names: disambiguation pages, family and given names, asteroids, taxa, lists,
  * fictional characters, languages, peoples, scripts, days and months ("Russian", "Friday", "Bond" the character).
@@ -355,6 +358,22 @@ export function isBroad(entity: Entity): boolean {
  * The item's own photo from Commons, free-licensed. A person's photo is only ever their own item's photo, and the
  * notorious are not shown.
  */
+/**
+ * The logos of the companies, products and teams the story is about (Wikidata's logo, a Commons file), most named
+ * first. Owner, 21 Nov 2026: a photo first, the logo only when no photo is found. A logo stands for the story, so it
+ * must be named in two report headlines (or the written one), and never a political party's: that takes a side.
+ */
+export async function entityLogos(entities: Entity[], cache: ImageCache): Promise<{ entity: Entity; photo: Photo }[]> {
+  const wanted = entities
+    .filter((e) => e.kind === "thing" && e.item.logo && e.mentions >= LOGO_MENTIONS && !isParty(e.item))
+    .sort((a, b) => b.mentions - a.mentions);
+  const files = await findFiles(new Map(wanted.map((e) => [e.item.logo!, e.item.label])), cache, true);
+  return wanted.flatMap((e) => {
+    const photo = files.get(e.item.logo!);
+    return photo ? [{ entity: e, photo: { ...photo, kind: "named" as const, subject: e.item.label, title: `${e.item.label} logo`, description: e.item.description, entity: e.item.id, standIn: true } }] : [];
+  });
+}
+
 export async function entityPhotos(entities: Entity[], cache: ImageCache, now: Date): Promise<Map<Entity, Photo>> {
   const wanted = entities.filter((e) => e.item.image && !(e.kind === "person" && notToShow(e.item.label, e.item.description, now.getFullYear())));
   const files = await findFiles(new Map(wanted.map((e) => [e.item.image!, e.item.label])), cache);

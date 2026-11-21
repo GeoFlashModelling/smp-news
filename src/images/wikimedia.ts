@@ -36,8 +36,10 @@ export interface Photo {
   person?: boolean;
   /** The Wikidata item whose own photo this is: something the story names, matched to the story (`wikidata.ts`). */
   entity?: string;
-  /** A vague stand-in (a crime story's police vehicle, `standin.ts`): held, but a real photo is looked for each edition. */
+  /** A vague stand-in (a crime story's police vehicle, `standin.ts`, or a logo): held, but a real photo is looked for each edition. */
   standIn?: boolean;
+  /** A company's or product's logo: shown whole on white, never cropped. */
+  logo?: boolean;
 }
 
 /** File details asked of Commons: the licence and author for the credit, and the camera's position when recorded. */
@@ -138,8 +140,9 @@ export function yearTaken(ii: any): number | null {
  * A Commons file's details (from imageinfo with url|extmetadata|mime|size) as a Photo, or null when it isn't a
  * free-licensed photo.
  */
-export function commonsPhoto(subject: string, kind: Photo["kind"], ii: any): Photo | null {
-  if (!ii || !/^image\/(jpeg|png|webp)$/.test(ii.mime) || !ii.thumburl) return null;
+/** A logo may be a drawing (SVG): Commons serves it as a PNG thumbnail. */
+export function commonsPhoto(subject: string, kind: Photo["kind"], ii: any, logo = false): Photo | null {
+  if (!ii || !(logo ? /^image\/(svg\+xml|png|jpeg|webp)$/ : /^image\/(jpeg|png|webp)$/).test(ii.mime) || !ii.thumburl) return null;
   const meta = ii.extmetadata ?? {};
   const licence = plainText(meta.LicenseShortName?.value ?? "");
   if (meta.NonFree?.value || !FREE_LICENCE.test(licence)) return null;
@@ -156,6 +159,7 @@ export function commonsPhoto(subject: string, kind: Photo["kind"], ii: any): Pho
     ...(takenYear ? { taken: takenYear } : {}),
     ...(originalWidth ? { originalWidth } : {}),
     ...(originalHeight ? { originalHeight } : {}),
+    ...(logo ? { logo: true } : {}),
   };
 }
 
@@ -200,8 +204,8 @@ async function lookupBatch(names: string[], mode: LookupMode): Promise<Map<strin
 /**
  * Hand-picked Commons files (name → caption), re-checked weekly so a file that is deleted or relicensed drops out.
  */
-export async function findFiles(files: Map<string, string>, cache: ImageCache): Promise<Map<string, Photo | null>> {
-  const key = (f: string) => `file2:${f}`;
+export async function findFiles(files: Map<string, string>, cache: ImageCache, logos = false): Promise<Map<string, Photo | null>> {
+  const key = (f: string) => `${logos ? "logo1" : "file2"}:${f}`;
   const todo = [...files.keys()].filter((f) => !cache.has(key(f)));
   for (let i = 0; i < todo.length; i += BATCH) {
     const batch = todo.slice(i, i + BATCH);
@@ -211,7 +215,7 @@ export async function findFiles(files: Map<string, string>, cache: ImageCache): 
       if (!res.ok) throw new Error(`Commons API ${res.status}`);
       const pages = ((await res.json()).query?.pages ?? []) as any[];
       const info = new Map(pages.map((p) => [p.title.replace(/^File:/, "").replace(/_/g, " "), p.imageinfo?.[0]]));
-      for (const f of batch) cache.set(key(f), commonsPhoto(files.get(f)!, "search", info.get(f.replace(/_/g, " "))));
+      for (const f of batch) cache.set(key(f), commonsPhoto(files.get(f)!, "search", info.get(f.replace(/_/g, " ")), logos));
     } catch (err) {
       console.log(`Library photo check failed: ${err instanceof Error ? err.message : err}`);
     }

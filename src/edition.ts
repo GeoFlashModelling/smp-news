@@ -130,7 +130,7 @@ async function publish(sources: Source[], now: Date, itemCount: number, stories:
   if (shards.length) console.log(`Picture model ${PICTURE_MODEL} on ${shards.length} machines: ${calls} calls, ${calls ? (shards.reduce((n, s) => n + s.model.ms, 0) / calls / 1000).toFixed(1) : "0"} s each. Stories: ${traceSummary(shards) || "no reasons recorded"}.`);
   const done = Date.now();
   const ms = meta.stageMs.feeds + meta.stageMs.summaries + (done - picturesFrom);
-  console.log(`Edition ${now.toISOString()}: ${meta.feeds.ok}/${meta.feeds.total} feeds OK, ${itemCount} items, ${stories.length} stories (${multi.length} multi-source), ${meta.grouping}, photos for ${run.photos.size} (subject or place ${counts.event}, medical ${counts.broad}, police stand-in ${counts.standIn}, refused as elsewhere ${counts.elsewhere}; ${multi.filter((s) => s.photo).length}/${multi.length} multi-source), ${meta.summaryNote}, ${files} files in ${ms} ms.`);
+  console.log(`Edition ${now.toISOString()}: ${meta.feeds.ok}/${meta.feeds.total} feeds OK, ${itemCount} items, ${stories.length} stories (${multi.length} multi-source), ${meta.grouping}, photos for ${run.photos.size} (subject or place ${counts.event}, medical ${counts.broad}, police stand-in ${counts.standIn}, logo ${counts.logo}, refused as elsewhere ${counts.elsewhere}; ${multi.filter((s) => s.photo).length}/${multi.length} multi-source), ${meta.summaryNote}, ${files} files in ${ms} ms.`);
   await recordEdition(resolve(process.env.HISTORY ?? ".cache/history.json"), {
     at: now.toISOString(),
     ms,

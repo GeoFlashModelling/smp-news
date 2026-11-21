@@ -24,7 +24,7 @@ import {
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { photoScores } from "./clip.js";
 import { isCrimeStory, looksLikePolice, policePhotos } from "./standin.js";
-import { entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
+import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
 const COMMONS_SEARCHES_PER_EDITION = 300;
@@ -33,8 +33,10 @@ const SEARCH_MINUTES = 11;
 const RETRY_NO_PICK_MS = 3 * 3_600_000;
 /** Police-vehicle photos a front-page crime story may put to the photo check before it goes without. */
 const STAND_IN_CHECKS = 2;
+/** A logo thumbnail narrower than this is a tiny icon. */
+const LOGO_WIDTH = 200;
 /** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
-const PICKER = 3;
+const PICKER = 4;
 /** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
 const IN_FLIGHT = 2;
 
@@ -75,6 +77,8 @@ export interface PhotoCounts {
   elsewhere: number;
   /** Crime stories given their state's police vehicle (`standin.ts`). */
   standIn: number;
+  /** Stories given the logo of a company or product they name, having found no photo. */
+  logo: number;
 }
 
 /** A quiet death can take a portrait or a medical photo. A shooting, stabbing or murder is searched like any other story. */
@@ -184,7 +188,7 @@ export async function selectPhotos(
   const cache = await ImageCache.open(searchCacheFile, now);
   const lib = await openLibrary(libraryFile);
   const photos = new Map<string, Photo>();
-  const counts: PhotoCounts = { event: 0, broad: 0, elsewhere: 0, standIn: 0 };
+  const counts: PhotoCounts = { event: 0, broad: 0, elsewhere: 0, standIn: 0, logo: 0 };
   const used = new Set<string>();
   // Openverse allows few requests, so machines working at once share one edition's allowance.
   const budget: SearchBudget = { commons: COMMONS_SEARCHES_PER_EDITION, openverse: Math.floor(OPENVERSE_SEARCHES_PER_EDITION / shards), until: Date.now() + minutes * 60_000 };
@@ -235,6 +239,14 @@ export async function selectPhotos(
         }
         return null;
       };
+      /** The logo of the first company, product or team the story names that is free and passes the check. */
+      const logoFor = async (story: Story): Promise<Photo | null> => {
+        for (const { photo } of await entityLogos(await storyEntities(story, cache), cache)) {
+          if (blocked(lib, photo.subject, photo, used) || photo.width < LOGO_WIDTH || lookedWrong(cache, story.id, photo)) continue;
+          if (await looked(photo)) return photo;
+        }
+        return null;
+      };
       // A front-page photo is looked at before it is shown, once per story and file (held photos from before too).
       const looked = async (photo: Photo): Promise<boolean> => {
         const told = front.has(story.id) && eye ? storyForModel(story) : null;
@@ -243,8 +255,11 @@ export async function selectPhotos(
       const held = lib.holding[story.id];
       // A stand-in reaches the publishing run by being held; the picture machines look for a real photo first.
       if (held?.photo.standIn && minutes <= 0 && !blocked(lib, held.subject, held.photo, used)) {
-        why(`stand-in: "${held.subject}"`);
-        if (take(held.photo)) counts.standIn++;
+        why(`${held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
+        if (take(held.photo)) {
+          if (held.photo.logo) counts.logo++;
+          else counts.standIn++;
+        }
         return;
       }
       if (held && !held.photo.standIn && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal) && (await looked(held.photo))) {
@@ -280,16 +295,17 @@ export async function selectPhotos(
       if (!chosen || chosen === "none") {
         // Given out after every story has chosen, one story at a time in reading order, so two crime stories in the
         // same state take the same files every edition.
-        if (isCrimeStory(story, legal)) {
-          standIns.set(story.id, async () => {
-            const police = await standIn(story);
-            if (police && take(police)) {
-              why(`stand-in: "${police.subject}"`);
-              counts.standIn++;
-              lib.holding[story.id] = { subject: police.subject, photo: police, at: now.toISOString() };
-            }
-          });
-        }
+        // A crime story takes its police vehicle; any other story the logo of a company or product it names.
+        standIns.set(story.id, async () => {
+          const crime = isCrimeStory(story, legal);
+          const vague = crime ? await standIn(story) : await logoFor(story);
+          if (vague && take(vague)) {
+            why(`${crime ? "stand-in" : "logo"}: "${vague.subject}"`);
+            if (crime) counts.standIn++;
+            else counts.logo++;
+            lib.holding[story.id] = { subject: vague.subject, photo: vague, at: now.toISOString() };
+          }
+        });
         return;
       }
       if (used.has(fileKey(chosen.photo.src))) {
