@@ -34,7 +34,7 @@ const RETRY_NO_PICK_MS = 3 * 3_600_000;
 /** Police-vehicle photos a front-page crime story may put to the photo check before it goes without. */
 const STAND_IN_CHECKS = 2;
 /** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
-const PICKER = 2;
+const PICKER = 3;
 /** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
 const IN_FLIGHT = 2;
 
