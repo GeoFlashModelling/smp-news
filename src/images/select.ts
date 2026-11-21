@@ -287,8 +287,7 @@ export async function selectPhotos(
       }
       const declined = cache.get<{ at: string; reports: number; picker?: number }>(`nopick:${story.id}`);
       const waiting = declined?.picker === PICKER && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS;
-      if (waiting) why("none: waiting after an earlier none");
-      const chosen = waiting ? null : await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose, note, now);
+      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose, note, now, waiting);
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
       if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length, picker: PICKER });
       if (!chosen || chosen === "none") {
@@ -444,6 +443,7 @@ async function chooseByModel(
   lose: (reason: string) => void,
   note: (photo: Photo, refused: string) => void,
   now: Date,
+  waiting: boolean,
 ): Promise<{ hint: string; photo: Photo; by: "model" | "name" } | "none" | null> {
   const careful = legal || isDeathStory(story);
   const { photos: named, broad } = await namedCandidates(story, careful, cache, now);
@@ -480,6 +480,8 @@ async function chooseByModel(
     return bestNamed(await gatherCandidates(hints, lib, async (hint) => [named.get(hint)!], fitting, used, lose), reason);
   };
   if (!told) return byName("none: no outlet lets AI read it, and nothing it names has a fitting photo");
+  // The model said none in an earlier edition: it is not asked again yet, but what the story names may still fit.
+  if (waiting) return byName("none: waiting after an earlier none");
   const searches = await pictureSearches(model, told);
   if (!searches) return byName("none: the model gave no searches (time up or unavailable)");
   const safe = safeSearches(searches, text, careful);
