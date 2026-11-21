@@ -10,6 +10,7 @@ import { canStore, emptyLibrary, fileKey, loadLibrary, settle, subjectKey, type 
 import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, realPhoto, safeSearches } from "../images/select.js";
 import { namesIn } from "../images/wikidata.js";
+import { isCrimeStory, policeOf } from "../images/standin.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -83,6 +84,20 @@ await check("the model's searches are refused when they name something the story
   assert.deepEqual(safeSearches(searches, text, true), ["Perth police station", "police car"]);
   assert.deepEqual(safeSearches(searches, text, false), ["James Hollands memorial", "Perth police station", "police car"]);
   assert.deepEqual(safeSearches(["Cape Town cricket stadium", "cricket ball", "ball tampering scandal", "cricket pitch"], "Sandpapergate: players speak about the Cape Town Test", false), ["Cape Town cricket stadium", "cricket ball", "ball tampering scandal"]);
+});
+
+await check("a crime story's stand-in is its own state's police, and none when the state is unclear", () => {
+  const story = (titles: string[], section: string) => ({ ...reports(titles), section }) as Story;
+  assert.equal(policeOf(story(["Five teenagers face court after fatal shooting in Loganholme"], "local-qld")), "QLD");
+  assert.equal(policeOf(story(["Stolen bank card leads police to Auckland burglary loot"], "new-zealand")), "NZ");
+  assert.equal(policeOf(story(["Teenager charged after Sydney shopping centre stabbings"], "australia")), "NSW");
+  assert.equal(policeOf(story(["Police in Perth and Sydney join drug investigation"], "australia")), null);
+  assert.equal(policeOf(story(["Man sentenced over New York plot"], "world")), null);
+  assert.equal(policeOf(story(["Stolen bank card transactions lead police to Auckland burglary loot"], "local-wa")), "NZ");
+  assert.equal(policeOf(story(["UK teachers: have you experienced abuse in schools?"], "local-nsw")), null);
+  assert.equal(policeOf(story(["Man charged after Kununurra break-in"], "local-wa")), "WA");
+  assert.ok(isCrimeStory(story(["Man hospitalised following stabbing in Melbourne CBD"], "local-vic"), false));
+  assert.ok(!isCrimeStory(story(["Melbourne Storm boss admits coach's future holding up deals"], "sport"), false));
 });
 
 await check("names are whole runs of capitalised words, without titles, possessives or sentence openers", () => {

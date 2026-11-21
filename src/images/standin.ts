@@ -1,0 +1,112 @@
+import { createHash } from "node:crypto";
+import { USER_AGENT } from "../lib/http.js";
+import { countriesIn, regionsIn } from "../lib/cluster.js";
+import type { Story } from "../lib/stories.js";
+import type { ImageCache } from "./cache.js";
+import { photoScores } from "./clip.js";
+import { violentDeath } from "./death.js";
+import { findFiles, type Photo } from "./wikimedia.js";
+
+/**
+ * A vague photo for a crime story that found nothing better (owner, 21 Nov 2026: a severe crime gets the place, a
+ * court or that state's police vehicle, never a person, a victim or the scene). The police vehicles of the story's
+ * own state or New Zealand, from their Wikimedia Commons category; each story takes its own file, the same one every
+ * edition.
+ */
+const POLICE: Record<string, { category: string; subject: string }> = {
+  WA: { category: "Vehicles of the Western Australia Police", subject: "Western Australia Police vehicle" },
+  NSW: { category: "Vehicles of the New South Wales Police Force", subject: "NSW Police vehicle" },
+  VIC: { category: "Vehicles of the Victoria Police", subject: "Victoria Police vehicle" },
+  QLD: { category: "Vehicles of the Queensland Police", subject: "Queensland Police vehicle" },
+  SA: { category: "Vehicles of the South Australia Police", subject: "South Australia Police vehicle" },
+  TAS: { category: "Vehicles of the Tasmanian Police", subject: "Tasmania Police vehicle" },
+  NT: { category: "Vehicles of the Northern Territory Police", subject: "Northern Territory Police vehicle" },
+  ACT: { category: "Vehicles of ACT Policing", subject: "ACT Policing vehicle" },
+  NZ: { category: "Police automobiles in New Zealand", subject: "New Zealand Police car" },
+};
+const NZ_REGIONS = new Set(["Auckland", "Wellington", "Christchurch", "Otago", "Southland", "Bay of Plenty", "Northland"]);
+const CRIME = /\b(police|stab(bed|bing|bings)?|shoot(ing|ings)?|shot|murder(ed|s)?|manslaughter|assault(ed)?|burglar(y|ies)|robber(y|ies)|arrest(ed|s)?|charged|crime|criminal|drugs?|cartel|traffick(ing|ed)|siege|manhunt|crash(es)?|collision|ram-raid|carjack(ing|ed))\b/i;
+const FILES_LISTED = 200;
+const TIMEOUT_MS = 20_000;
+/**
+ * The categories also hold boats and parade floats. A file is used only when CLIP (`clip.ts`) sees a police car in it,
+ * clearly more than any of the look-alikes. Measured 21 Nov: police cars 0.27–0.32 with a lead of 0.06 or more; a
+ * police boat 0.24; a tinselled pageant car 0.277, only 0.018 ahead of "a street parade".
+ */
+const POLICE_CAR = "a photo of a police car";
+const LOOKALIKES = ["a street parade with a crowd of people", "a protest march", "a boat on the water", "a helicopter or aircraft", "a motorcycle"];
+const POLICE_LOOK = 0.26;
+const POLICE_LEAD = 0.04;
+
+/** A crime, court or road-death story. Words only, so stories from outlets that bar AI use can be read too. */
+export function isCrimeStory(story: Story, legal: boolean): boolean {
+  return legal || violentDeath(story) || story.items.some((i) => CRIME.test(i.title));
+}
+
+/**
+ * The one police force the story is about: the only state or New Zealand its headlines name, else its local or New
+ * Zealand section. None when the headlines name another country (a UK story filed in Local NSW) or two forces.
+ */
+export function policeOf(story: Story): string | null {
+  const titles = story.items.map((i) => i.title);
+  const countries = new Set(titles.flatMap((t) => [...countriesIn(t)]));
+  if ([...countries].some((c) => c !== "Australia" && c !== "New Zealand")) return null;
+  const named = new Set<string>();
+  for (const title of titles) for (const region of regionsIn(title)) named.add(NZ_REGIONS.has(region) ? "NZ" : region);
+  if (countries.has("New Zealand")) named.add("NZ");
+  const forces = [...named].filter((r) => POLICE[r]);
+  if (forces.length) return forces.length === 1 ? forces[0]! : null;
+  const local = /^local-(\w+)$/.exec(story.section)?.[1];
+  if (local) return local.toUpperCase();
+  return story.section === "new-zealand" ? "NZ" : null;
+}
+
+async function categoryFiles(category: string, cache: ImageCache): Promise<string[]> {
+  const key = `cat:${category}`;
+  const known = cache.get<string[]>(key);
+  if (known) return known;
+  const params = new URLSearchParams({ action: "query", format: "json", formatversion: "2", list: "categorymembers", cmtitle: `Category:${category}`, cmtype: "file", cmlimit: String(FILES_LISTED) });
+  try {
+    const res = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`Commons API ${res.status}`);
+    const members = ((await res.json()).query?.categorymembers ?? []) as { title: string }[];
+    const files = members.map((m) => m.title.replace(/^File:/, "")).filter((f) => /\.jpe?g$/i.test(f));
+    cache.set(key, files);
+    return files;
+  } catch (err) {
+    console.log(`Police photos for ${category} not listed (${err instanceof Error ? err.message : err}).`);
+    return [];
+  }
+}
+
+/** The photo plainly shows a police car (`POLICE_LOOK`). False when it cannot be scored. Kept a week per file. */
+export async function looksLikePolice(photo: Photo, cache: ImageCache): Promise<boolean> {
+  const key = `police:${photo.src}`;
+  const known = cache.get<boolean>(key);
+  if (known !== undefined) return known;
+  const scores = await Promise.all([POLICE_CAR, ...LOOKALIKES].map((label) => photoScores(label, [photo.src])));
+  if (scores.some((s) => s?.[0] == null)) return false;
+  const [car, ...others] = scores.map((s) => s![0]!);
+  const yes = car! >= POLICE_LOOK && others.every((o) => car! - o >= POLICE_LEAD);
+  cache.set(key, yes);
+  return yes;
+}
+
+/** The order a story tries the files in: fixed for that story, different from the next story's. */
+function storyOrder(storyId: string, files: string[]): string[] {
+  const rank = (f: string) => createHash("sha1").update(`${storyId}|${f}`).digest("hex");
+  return [...files].sort((a, b) => (rank(a) < rank(b) ? -1 : 1));
+}
+
+/** The police vehicle photos a crime story may take, in its own fixed order; empty when its state is unclear. */
+export async function policePhotos(story: Story, cache: ImageCache): Promise<Photo[]> {
+  const force = policeOf(story);
+  const police = force ? POLICE[force] : undefined;
+  if (!police) return [];
+  const files = storyOrder(story.id, await categoryFiles(police.category, cache));
+  const found = await findFiles(new Map(files.map((f) => [f, police.subject])), cache);
+  return files.flatMap((f) => {
+    const photo = found.get(f);
+    return photo ? [{ ...photo, subject: police.subject, standIn: true }] : [];
+  });
+}

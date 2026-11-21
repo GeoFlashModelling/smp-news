@@ -23,6 +23,7 @@ import {
 } from "./library.js";
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { photoScores } from "./clip.js";
+import { isCrimeStory, looksLikePolice, policePhotos } from "./standin.js";
 import { entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
@@ -30,6 +31,8 @@ const COMMONS_SEARCHES_PER_EDITION = 300;
 const OPENVERSE_SEARCHES_PER_EDITION = 60;
 const SEARCH_MINUTES = 11;
 const RETRY_NO_PICK_MS = 3 * 3_600_000;
+/** Police-vehicle photos a front-page crime story may put to the photo check before it goes without. */
+const STAND_IN_CHECKS = 2;
 /** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
 const PICKER = 2;
 /** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
@@ -70,6 +73,8 @@ export interface PhotoCounts {
   broad: number;
   /** Photos refused for showing somewhere the story isn't about. */
   elsewhere: number;
+  /** Crime stories given their state's police vehicle (`standin.ts`). */
+  standIn: number;
 }
 
 /** A quiet death can take a portrait or a medical photo. A shooting, stabbing or murder is searched like any other story. */
@@ -179,7 +184,7 @@ export async function selectPhotos(
   const cache = await ImageCache.open(searchCacheFile, now);
   const lib = await openLibrary(libraryFile);
   const photos = new Map<string, Photo>();
-  const counts: PhotoCounts = { event: 0, broad: 0, elsewhere: 0 };
+  const counts: PhotoCounts = { event: 0, broad: 0, elsewhere: 0, standIn: 0 };
   const used = new Set<string>();
   // Openverse allows few requests, so machines working at once share one edition's allowance.
   const budget: SearchBudget = { commons: COMMONS_SEARCHES_PER_EDITION, openverse: Math.floor(OPENVERSE_SEARCHES_PER_EDITION / shards), until: Date.now() + minutes * 60_000 };
@@ -202,6 +207,7 @@ export async function selectPhotos(
       if (!mine.has(story.id) && held) used.add(fileKey(held.photo.src));
     }
 
+    const standIns = new Map<string, () => Promise<void>>();
     const choose = async (story: Story): Promise<void> => {
       const text = storyWords(story);
       const legal = isLegalRisk(story.items);
@@ -218,13 +224,30 @@ export async function selectPhotos(
         used.add(fileKey(photo.src));
         return true;
       };
+      /** A crime story's vague photo: its state's police vehicle (`standin.ts`), the first that fits and passes the check. */
+      const standIn = async (story: Story): Promise<Photo | null> => {
+        let checks = 0;
+        for (const photo of await policePhotos(story, cache)) {
+          if (blocked(lib, photo.subject, photo, used) || !longEnoughToShow(photo) || !realPhoto(photo) || lookedWrong(cache, story.id, photo)) continue;
+          if (!(await looksLikePolice(photo, cache))) continue;
+          if (await looked(photo)) return photo;
+          if (++checks >= STAND_IN_CHECKS) break;
+        }
+        return null;
+      };
       // A front-page photo is looked at before it is shown, once per story and file (held photos from before too).
       const looked = async (photo: Photo): Promise<boolean> => {
         const told = front.has(story.id) && eye ? storyForModel(story) : null;
         return !told || (await looksRight(eye!, cache, story.id, story.writeup?.summary?.headline ?? story.headline.title, told, photo)) !== false;
       };
       const held = lib.holding[story.id];
-      if (held && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal) && (await looked(held.photo))) {
+      // A stand-in reaches the publishing run by being held; the picture machines look for a real photo first.
+      if (held?.photo.standIn && minutes <= 0 && !blocked(lib, held.subject, held.photo, used)) {
+        why(`stand-in: "${held.subject}"`);
+        if (take(held.photo)) counts.standIn++;
+        return;
+      }
+      if (held && !held.photo.standIn && !blocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal) && (await looked(held.photo))) {
         why(`kept: "${held.subject}"`);
         if (take(held.photo)) counts.event++;
         return;
@@ -243,15 +266,32 @@ export async function selectPhotos(
         }
       }
 
-      const declined = cache.get<{ at: string; reports: number; picker?: number }>(`nopick:${story.id}`);
-      if (declined && declined.picker === PICKER && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS) {
-        why("none: waiting after an earlier none");
+      // The publishing run (no picture time) keeps what the picture machines chose and looks up nothing new.
+      if (minutes <= 0) {
+        why("none: no picture time in this run");
         return;
       }
-      const chosen = await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose, note, now);
+      const declined = cache.get<{ at: string; reports: number; picker?: number }>(`nopick:${story.id}`);
+      const waiting = declined?.picker === PICKER && declined.reports === story.items.length && now.getTime() - Date.parse(declined.at) < RETRY_NO_PICK_MS;
+      if (waiting) why("none: waiting after an earlier none");
+      const chosen = waiting ? null : await chooseByModel(story, text, legal, lib, cache, budget, model, used, counts, looked, why, lose, note, now);
       // The model read the story and found nothing suitable: wait for new reports or a few hours before asking again.
       if (chosen === "none") cache.set(`nopick:${story.id}`, { at: now.toISOString(), reports: story.items.length, picker: PICKER });
-      if (!chosen || chosen === "none") return;
+      if (!chosen || chosen === "none") {
+        // Given out after every story has chosen, one story at a time in reading order, so two crime stories in the
+        // same state take the same files every edition.
+        if (isCrimeStory(story, legal)) {
+          standIns.set(story.id, async () => {
+            const police = await standIn(story);
+            if (police && take(police)) {
+              why(`stand-in: "${police.subject}"`);
+              counts.standIn++;
+              lib.holding[story.id] = { subject: police.subject, photo: police, at: now.toISOString() };
+            }
+          });
+        }
+        return;
+      }
       if (used.has(fileKey(chosen.photo.src))) {
         why("none: another story took the file meanwhile");
         return;
@@ -268,6 +308,7 @@ export async function selectPhotos(
       while (next < owned.length) await choose(owned[next++]!);
     };
     await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, owned.length) }, worker));
+    for (const story of owned) await standIns.get(story.id)?.();
     if (minutes > 0) {
       const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
       console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);

@@ -36,6 +36,8 @@ export interface Photo {
   person?: boolean;
   /** The Wikidata item whose own photo this is: something the story names, matched to the story (`wikidata.ts`). */
   entity?: string;
+  /** A vague stand-in (a crime story's police vehicle, `standin.ts`): held, but a real photo is looked for each edition. */
+  standIn?: boolean;
 }
 
 /** File details asked of Commons: the licence and author for the credit, and the camera's position when recorded. */
