@@ -32,7 +32,6 @@ const OPENVERSE_SEARCHES_PER_EDITION = 60;
 const SEARCH_MINUTES = 11;
 const RETRY_NO_PICK_MS = 3 * 3_600_000;
 /** Police-vehicle photos a front-page crime story may put to the photo check before it goes without. */
-const STAND_IN_CHECKS = 2;
 /** A logo thumbnail narrower than this is a tiny icon. */
 const LOGO_WIDTH = 200;
 /** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
@@ -228,14 +227,14 @@ export async function selectPhotos(
         used.add(fileKey(photo.src));
         return true;
       };
-      /** A crime story's vague photo: its state's police vehicle (`standin.ts`), the first that fits and passes the check. */
+      /**
+       * A crime story's vague photo: its state's police vehicle (`standin.ts`), the first that fits. It is vague on
+       * purpose, so the photo check (does it show this story?) would refuse it every time: CLIP checks it is a police car.
+       */
       const standIn = async (story: Story): Promise<Photo | null> => {
-        let checks = 0;
         for (const photo of await policePhotos(story, cache)) {
-          if (blocked(lib, photo.subject, photo, used) || !longEnoughToShow(photo) || !realPhoto(photo) || lookedWrong(cache, story.id, photo)) continue;
-          if (!(await looksLikePolice(photo, cache))) continue;
-          if (await looked(photo)) return photo;
-          if (++checks >= STAND_IN_CHECKS) break;
+          if (blocked(lib, photo.subject, photo, used) || !longEnoughToShow(photo) || !realPhoto(photo)) continue;
+          if (await looksLikePolice(photo, cache)) return photo;
         }
         return null;
       };
