@@ -240,15 +240,18 @@ export function safeSearches(searches: string[], text: string): string[] {
  */
 export function namedPeople(story: Story): string[] {
   const count = new Map<string, number>();
-  for (const item of story.items) {
+  const tally = (text: string, weight: number) => {
     const seen = new Set<string>();
-    for (const match of `${item.title}. ${item.caption ?? ""}`.matchAll(NAME_RUN)) {
+    for (const match of text.matchAll(NAME_RUN)) {
       const name = match[0].replace(/['’]s$/u, "");
       if (seen.has(name) || !isPersonName(name)) continue;
       seen.add(name);
-      count.set(name, (count.get(name) ?? 0) + 1);
+      count.set(name, (count.get(name) ?? 0) + weight);
     }
-  }
+  };
+  for (const item of story.items) tally(`${item.title}. ${item.caption ?? ""}`, 1);
+  // The written headline names the main person when the reports do.
+  if (story.writeup?.summary?.headline) tally(story.writeup.summary.headline, 2);
   return [...count].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).map(([name]) => name).slice(0, PEOPLE_OFFERED);
 }
 
@@ -286,9 +289,13 @@ async function chooseByModel(
 
 const PLAIN = new Set(["with", "from", "that", "this", "they", "their", "there", "into", "over", "under", "after", "before", "about", "photo", "image", "view", "near", "side", "front", "main", "first", "last", "year", "years", "new", "old"]);
 
-/** The photo's own title shares a real word with the story: a machete is not an arrow story, a casino is not a gambling widow. */
-function sharesWord(photo: Photo, text: string): boolean {
-  const have = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+/**
+ * The photo's own title shares a real word with a headline or caption of the story: a machete is not an arrow story,
+ * a McDonald's is not a Macaulay Culkin story. Feed text is not enough: it mentions too much.
+ */
+function sharesWord(photo: Photo, story: Story): boolean {
+  const headlines = [story.writeup?.summary?.headline ?? "", ...story.items.map((i) => `${i.title} ${i.caption ?? ""}`)].join(" ");
+  const have = new Set(headlines.toLowerCase().split(/[^\p{L}\p{N}]+/u));
   return `${photo.subject} ${photo.title ?? ""}`
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
@@ -296,7 +303,7 @@ function sharesWord(photo: Photo, text: string): boolean {
 }
 
 function accept(photo: Photo, story: Story, text: string, legal: boolean, counts: PhotoCounts): boolean {
-  if (!longEnoughToShow(photo) || !realPhoto(photo) || !sharesWord(photo, text)) return false;
+  if (!longEnoughToShow(photo) || !realPhoto(photo) || !sharesWord(photo, story)) return false;
   if (otherPerson(photo, text) || (legal && (photo.person === true || isPersonName(photo.subject)))) return false;
   if (shotElsewhere(photo, story)) {
     counts.elsewhere++;

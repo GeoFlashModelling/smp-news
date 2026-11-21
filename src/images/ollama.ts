@@ -82,7 +82,7 @@ const PICK_SCHEMA = { type: "object", properties: { photo: { type: "integer" } }
 export async function pickPhoto(model: PictureModel, text: string, photos: Photo[]): Promise<number | null> {
   if (!photos.length) return 0;
   const list = photos.map((p, i) => `${i + 1}. ${p.title ?? p.subject}${p.about ? ` — ${p.about.slice(0, ABOUT_SHOWN)}` : ""}`).join("\n");
-  const prompt = `Pick the photo a careful news editor would put on this story: it shows the place, venue, organisation or thing the story is about. A different place, event, sport or species is wrong; sharing one word is not enough. None suits: 0.
+  const prompt = `Pick the photo a careful news editor would put on this story: it clearly shows the person, place, venue, organisation or thing the story is about. A different place, country, event, sport or species is wrong; sharing one word is not enough. Often none suits: then answer 0. A wrong photo is worse than none.
 Story:
 ${text}
 Photos:
