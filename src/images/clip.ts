@@ -51,6 +51,36 @@ function dot(a: Float32Array, b: Float32Array): number {
 }
 
 const images = new Map<string, Promise<Float32Array | null>>();
+/** Photos read, and photos lost by reason ("HTTP 429", "timeout"), for the edition log. */
+export const clipStats = { read: 0, failed: {} as Record<string, number> };
+
+// Wikimedia answers too many requests at once from one machine with 429, so photos are fetched a few at a time.
+const FETCHING_AT_ONCE = 3;
+const RETRIES = 2;
+const MAX_WAIT_MS = 8_000;
+let fetching = 0;
+const queue: (() => void)[] = [];
+
+async function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  if (fetching >= FETCHING_AT_ONCE) await new Promise<void>((go) => queue.push(go));
+  fetching++;
+  try {
+    return await work();
+  } finally {
+    fetching--;
+    queue.shift()?.();
+  }
+}
+
+async function fetchImage(src: string): Promise<Blob> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(src, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
+    if (res.ok) return await res.blob();
+    if ((res.status !== 429 && res.status < 500) || attempt >= RETRIES) throw new Error(`HTTP ${res.status}`);
+    const after = Number(res.headers.get("retry-after")) * 1000;
+    await new Promise((wait) => setTimeout(wait, Math.min(MAX_WAIT_MS, after > 0 ? after : 2_000 * (attempt + 1))));
+  }
+}
 
 /** The photo's vector, once per file per run; null when it cannot be fetched or read. */
 function imageVector(clip: Clip, src: string): Promise<Float32Array | null> {
@@ -58,10 +88,13 @@ function imageVector(clip: Clip, src: string): Promise<Float32Array | null> {
   if (!vector) {
     vector = (async () => {
       try {
-        const res = await fetch(src, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
-        if (!res.ok) return null;
-        return await clip.image(await RawImage.fromBlob(await res.blob()));
-      } catch {
+        const blob = await oneAtATime(() => fetchImage(src));
+        const result = await clip.image(await RawImage.fromBlob(blob));
+        clipStats.read++;
+        return result;
+      } catch (err) {
+        const reason = err instanceof Error ? (err.name === "TimeoutError" ? "timeout" : err.message.slice(0, 40)) : "unknown";
+        clipStats.failed[reason] = (clipStats.failed[reason] ?? 0) + 1;
         return null;
       }
     })();

@@ -22,7 +22,7 @@ import {
   type PhotoLibrary,
 } from "./library.js";
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
-import { photoScores } from "./clip.js";
+import { clipStats, photoScores } from "./clip.js";
 import { isCrimeStory, looksLikePolice, policePhotos } from "./standin.js";
 import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
@@ -328,6 +328,8 @@ export async function selectPhotos(
     if (minutes > 0) {
       const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
       console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);
+      const lost = Object.entries(clipStats.failed).map(([reason, n]) => `${reason} ${n}`).join(", ");
+      if (clipStats.read || lost) console.log(`CLIP read ${clipStats.read} photos${lost ? `; could not read: ${lost}` : ""}.`);
       if (eye?.services.length) {
         const by = Object.entries(eye.by).map(([name, n]) => `${name} ${n}`).join(", ") || "none answered";
         console.log(`Photo check on front-page photos: ${eye.asked} looked at (${by}), ${eye.refused} refused.`);
