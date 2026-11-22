@@ -207,6 +207,27 @@ await check("a WA outlet's report of a strike abroad is World; a passing mention
   assert.equal(home.section, "australia");
 });
 
+await check("a Victorian home in London, a recall in NZ and a football report are not local news", () => {
+  const item = (source: string, sections: string[], title: string, summary: string, path: string) =>
+    ({ title, summary, url: `https://example.com${path}`, sections, source: { id: source, ai_input_allowed: true } }) as unknown as Item;
+  const filed = (...items: Item[]) => {
+    const story = { items, headline: items[0]! } as unknown as Story;
+    fileByTitle(story);
+    return story.section;
+  };
+  assert.equal(filed(item("toi", ["world"], "Dua Lipa's London home renovation set to finish in 2027", "the transformation of her Victorian home in Hampstead", "/world/uk/a")), "world");
+  assert.notEqual(filed(item("abc", ["australia", "local-act"], "Recall of coloured sand in NZ raises alarm bells", "Products in Australia were recalled in New Zealand due to asbestos.", "/news/b")), "local-act");
+  assert.equal(filed(item("abc", ["local-act"], "Bystanders pull driver from burning car in Canberra", "Police praised the bystanders in Australia's capital.", "/news/c")), "local-act");
+  assert.equal(
+    filed(
+      item("guardian-au", ["world"], "Raya injured but Madueke rescues point for Arsenal in seesaw Newcastle draw", "", "/football/2026/nov/21/d"),
+      item("perthnow", ["local-wa"], "Newcastle hold Arsenal, Man City draw again in Prem", "Harvey Barnes has scored in Newcastle's draw with Arsenal.", "/sport/soccer/e"),
+      item("techradar", ["tech"], "How to watch Newcastle vs Arsenal", "Watch Newcastle vs Arsenal in the Premier League.", "/entertainment/football/f"),
+    ),
+    "sport",
+  );
+});
+
 await check("a story abroad with no other pool shows its one country, the Gaza Strip when it names Gaza", () => {
   assert.equal(abroadOf(["Israeli strike kills three distributing aid in Gaza"]), "Gaza");
   assert.equal(abroadOf(["Netanyahu meets cabinet"]), "Israel and Palestine");

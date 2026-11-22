@@ -84,7 +84,7 @@ const STATE_PLACES: Record<Exclude<LocalSection, "local-wa">, RegExp> = {
   "local-nsw":
     /\b(NSW|New South Wales|Sydney(siders)?|Newcastle(?! United| upon)|Wollongong|Illawarra|Shoalhaven|Parramatta|Penrith|Blacktown|Bankstown|Chatswood|Lane Cove|Bondi|Manly|Cronulla|Central Coast|Hunter Valley|Blue Mountains|Byron Bay|Northern Rivers|Lismore|Tamworth|Dubbo|Wagga Wagga|Albury|Coffs Harbour|Port Macquarie|Broken Hill|Minns government|Chris Minns)\b/,
   "local-vic":
-    /\b(Victoria(?! Beckham| Cross| Park|, B\.?C\.?| Falls)|Victorians?(?![- ](era|England|London|Britain|times|novels?|Gothic|age|literature|values))|Melbourne|Geelong|Ballarat|Bendigo|Shepparton|Mildura|Gippsland|Mornington Peninsula|Dandenong|Frankston|Footscray|Werribee|Wodonga|Warrnambool|Walhalla|Allan government|Jacinta Allan|Spring Street|VCAA|Big Build)\b/,
+    /\b(Victoria(?! Beckham| Cross| Park|, B\.?C\.?| Falls)|Victorians?(?![- ](era|England|London|Britain|times|novels?|Gothic|age|literature|values|home|house|terrace|mansion|villa|townhouse|property|building|style)s?\b)|Melbourne|Geelong|Ballarat|Bendigo|Shepparton|Mildura|Gippsland|Mornington Peninsula|Dandenong|Frankston|Footscray|Werribee|Wodonga|Warrnambool|Walhalla|Allan government|Jacinta Allan|Spring Street|VCAA|Big Build)\b/,
   "local-qld":
     /\b(Queensland(ers?)?|QLD|Brisbane|Gold Coast|Sunshine Coast|Cairns|Townsville|Toowoomba|Rockhampton|Mackay|Bundaberg|Moreton Bay|Gympie|Hervey Bay|Noosa|Whitsundays?|Mount Isa|Crisafulli)\b/,
   "local-sa":
@@ -132,7 +132,7 @@ const PATH_SECTIONS: readonly [RegExp, Section][] = [
  * Nvidia under World).
  */
 const TOPIC_PATHS: readonly [RegExp, Section][] = [
-  [/\/(sport|sports)\//, "sport"],
+  [/\/(sport|sports|football|soccer)\//, "sport"],
   // Not "/tv/": the Independent files its news videos there.
   [/\/(entertainment|celebrity|celebrity-gossip|showbiz|movies|film|music|books|royals)\//, "entertainment"],
   [/\/(business|markets|companies|money)\//, "business"],
@@ -150,7 +150,7 @@ function pathOf(url: string): string {
   }
 }
 const AU_PLACES =
-  /\b(Australia|Australians?|Aussies?|Sydney|Melbourne|Brisbane|Adelaide|Hobart|Darwin|Canberra|Gold Coast|NSW|Victorian?|Queensland(ers)?|Tasmanian?|Albanese|Parliament House)\b/;
+  /\b(Australia|Australians?|Aussies?|Sydney|Melbourne|Brisbane|Adelaide|Hobart|Darwin|Canberra|Gold Coast|NSW|Victoria|Victorian(?![- ](era|home|house|terrace|mansion|villa|townhouse|property|building|style)s?\b)|Queensland(ers)?|Tasmanian?|Albanese|Parliament House)\b/;
 /** Unambiguous New Zealand places and names; Canterbury, Nelson and Hastings are left out because Australia and the UK have them too. */
 const NZ_PLACES =
   /\b(New Zealand(ers?)?|NZ|Aotearoa|Kiwis|Auckland|Wellington|Christchurch|Dunedin|Tauranga|Rotorua|Queenstown|Invercargill|Palmerston North|Whang[aā]rei|New Plymouth|Napier|Gisborne|Waikato|Otago|Northland|Taranaki|Hawke's Bay|Bay of Plenty|Southland|Wairarapa|Coromandel|M[aā]ori|Waitangi|Luxon|Hipkins)\b/;
@@ -175,7 +175,8 @@ function itemSections(item: Item, text: string): readonly Section[] {
   const kept = locals.filter((s) => {
     if (named(s)) return true;
     if (s === "local-wa") return WA_PATH.test(path) || WA_PLACES_ANY_CASE.test(path.replace(/[-/]/g, " "));
-    return !LOCAL_SECTIONS.some((other) => other !== s && named(other));
+    // "Coloured sand products in Australia … recalled in New Zealand" in the ABC's Canberra feed is national news.
+    return !LOCAL_SECTIONS.some((other) => other !== s && named(other)) && ![...countriesIn(text)].some((c) => c !== "Australia");
   });
   if (kept.length) return kept;
   const byPath = topic ?? PATH_SECTIONS.find(([re]) => re.test(path))?.[1];
