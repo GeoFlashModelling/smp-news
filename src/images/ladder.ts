@@ -35,6 +35,8 @@ interface Topic {
   looks: string;
   /** Its photos are of buildings (a hospital, a cinema): "the outside of a building" is not a wrong photo for it. */
   building?: boolean;
+  /** A headline with these words uses the topic's words in another sense, so they don't count for it. */
+  unless?: RegExp;
 }
 
 /** A pool of things, not buildings: a building's outside is a wrong photo (an alumina refinery among data centres). */
@@ -67,7 +69,7 @@ const TOPICS: Topic[] = [
   { subject: "Technology", words: /\b(tech|technology|software|smartphones?|iPhone|Apple|Google|Microsoft|Meta|cyber ?(attack|security)|hackers?|hacked|data breach(es)?)\b/i, categories: ["Computer hardware"], looks: "a photo of computers or electronics" },
   { subject: "Video games", words: /\b(video games?|gaming|gamers?|PlayStation|Xbox|Nintendo|Grand Theft Auto|GTA)\b/i, categories: ["Game controllers"], looks: "a photo of a video game controller" },
   { subject: "Space", words: /\b(NASA|SpaceX|rockets?|astronauts?|space station|ISS|satellites?|spacecraft|space (agency|industry|program|mission|flight|launch|podcast)|in space|outer space)\b/i, categories: ["Rocket launches"], looks: "a photo of a rocket launch" },
-  { subject: "Astronomy", words: /\b(astronom(y|ers?|ical)|telescopes?|planets?|galax(y|ies)|black holes?|comets?|asteroids?|supernovae?|observator(y|ies)|neutron stars?|star system|solar system)\b/i, categories: ["Observatories in Australia", "Telescopes"], looks: "a photo of an observatory or a telescope", building: true },
+  { subject: "Astronomy", words: /\b(astronom(y|ers?|ical)|telescopes?|planets?|galax(y|ies)|black holes?|comets?|asteroids?|supernovae?|observator(y|ies)|neutron stars?|star system|solar system|moons?|lunar|(?<!Bruno )Mars|Martian|eclipses?|meteors?|meteorites?)\b/i, categories: ["Observatories in Australia", "Telescopes"], looks: "a photo of an observatory or a telescope", building: true },
   // "Shares" only with a market verb: "Princess shares her story" and "the lion's share" are not the market.
   { subject: "Share market", words: /\b(ASX|shares (price|prices|fell|fall|falls|falling|rose|rise|rises|rising|jump(ed|s|ing)?|slump(ed|s|ing)?|surg(e|ed|es|ing)|plung(e|ed|es|ing)|soar(ed|s|ing)?|tumbl(e|ed|es|ing)|drop(ped|s|ping)?|climb(ed|s|ing)?|rall(y|ied|ies|ying)|slide|slid|sink|sank|tank(ed|s|ing)?|crash(ed|es|ing)?|slip(ped|s|ping)?|gain(ed|s|ing)?|div(e|ed|es|ing)|rebound(ed|s|ing)?|head(ed|s|ing)?|end(ed|s)?|clos(e|ed|es)|open(ed|s)?|hit|edg(e|ed|es)|in)|share (price|prices|market|sale|buyback|trading)|stocks?|sharemarket|share market|Wall Street|S&P|Dow|Nasdaq|investors?|IPO|initial public offering|listing)\b/i, categories: ["Stock exchanges", "New York Stock Exchange", "Australian Securities Exchange"], looks: "a photo of a stock exchange", building: true },
   { subject: "Cryptocurrency", words: /\b(bitcoin|crypto(currency|currencies)?|blockchain)\b/i, categories: ["Bitcoin"], looks: "a photo of bitcoin coins" },
@@ -81,7 +83,9 @@ const TOPICS: Topic[] = [
   { subject: "Farming", words: /\b(farm(s|ers?|ing)?|agricultur(e|al)|ag|crops?|harvest|livestock|cattle|sheep|wheat|grain|dairy|graziers?|biosecurity)\b/i, categories: ["Agriculture in Australia", "Farms in Australia", "Wheat fields"], looks: "a photo of farmland" },
   { subject: "Climate", words: /\b(climate|emissions|carbon|net zero|global warming|COP\d*)\b/i, categories: ["Photovoltaic power stations", "Wind turbines in Australia", "Wind farms in Australia"], looks: "a photo of solar panels or wind turbines" },
   { subject: "Earthquake", words: /\b(earthquakes?|quakes?|tremors?|seismic|aftershocks?|tsunamis?)\b/i, categories: ["Seismometers", "Seismographs"], looks: "a photo of a seismometer or a seismograph" },
-  { subject: "Bushfire", words: /\b(bush ?fires?|wildfires?|grass fires?|fire danger|fire ban|blazes?|firefighters?|backburning)\b/i, categories: ["2019–20 Australian bushfire season", "Bushfires in New South Wales", "Bushfires in Australia"], looks: "a photo of a bushfire" },
+  { subject: "Bushfire", words: /\b(bush ?fires?|wildfires?|grass fires?|fire danger|fire ban|blazes?|firefighters?|backburning)\b/i, categories: ["2019–20 Australian bushfire season", "Bushfires in New South Wales", "Bushfires in Australia"], looks: "a photo of a bushfire",
+    // "Three killed in blaze at Indonesian candy factory": a fire in a building is not a bushfire.
+    unless: /\b(factor(y|ies)|warehouses?|apartments?|high-rise|tower block|nightclub|restaurant|hotel|shopping centre|refinery|house fire|unit fire|building fire)\b/i },
   { subject: "Flood", words: /\b(floods?|flooding|flash flood|floodwaters?)\b/i, categories: ["Floods in Australia"], looks: "a photo of a flood" },
   { subject: "Heat", words: /\b(heatwaves?|heat waves?|heat ?health|extreme heat|scorch(ing|er)|swelter(ing)?|hottest (day|night|year|month|on record)|record (heat|temperatures?))\b/i, categories: ["Crowded beaches"], looks: "a photo of a crowded beach on a hot day" },
   { subject: "Storm", words: /\b(storms?|thunderstorms?|cyclones?|hail|lightning|severe weather|weather warning|rainfall|downpour|Bureau of Meteorology|BOM)\b/i, categories: ["Thunderstorms", "Cumulonimbus clouds"], looks: "a photo of storm clouds" },
@@ -154,7 +158,7 @@ export function locatedIn(line: string, name: string): boolean {
 /** Topics a violent story never shows: a classroom, hospital or shop beside a stabbing points at real people. */
 const NOT_FOR_VIOLENCE = new Set(["Education", "Health", "Retail"]);
 /** A crime of violence shows its place, a court or its police vehicle (owner); a topic only when it has none of those. */
-const VIOLENT = /\b(stab(bed|bing|bings)?|shoot(ing|ings)?|shot|murder(ed|s)?|manslaughter|assault(ed)?|rape[ds]?|sexual|abduct(ed|ion)?|kidnap(ped|ping)?|terror(ism|ist)?|bomb(ing|s)?|siege|carjack(ing|ed)|violen(t|ce)|attack(ed|s)?|killed|killing)\b/i;
+const VIOLENT = /\b(stab(bed|bing|bings)?|shoot(ing|ings)?(?!\s+down?\b)|shot(?!\s+down?\b)|murder(ed|s)?|manslaughter|assault(ed)?|rape[ds]?|sexual|abduct(ed|ion)?|kidnap(ped|ping)?|terror(ism|ist)?|bomb(ing|s)?|siege|carjack(ing|ed)|violen(t|ce)|attack(ed|s)?|killed|killing)\b/i;
 const PARLIAMENT: Record<string, { subject: string; categories: string[] }> = {
   WA: { subject: "Parliament House, Perth", categories: ["Parliament House, Perth"] },
   NSW: { subject: "Parliament House, Sydney", categories: ["Parliament House, Sydney"] },
@@ -253,7 +257,7 @@ const wordsIn = (re: RegExp, line: string) => line.match(new RegExp(re.source, r
  */
 export function topicsOf(story: Story): Topic[] {
   const lines = storyText(story);
-  return TOPICS.map((t, i) => ({ t, i, n: lines.reduce((sum, l) => sum + wordsIn(t.words, l), 0) }))
+  return TOPICS.map((t, i) => ({ t, i, n: lines.reduce((sum, l) => sum + (t.unless?.test(l) ? 0 : wordsIn(t.words, l)), 0) }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n || a.i - b.i)
     .map((x) => x.t);

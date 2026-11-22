@@ -11,7 +11,7 @@ import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
 import { ImageCache } from "../images/cache.js";
-import { isCrimeStory, policeOf } from "../images/standin.js";
+import { isCrimeStory, isPoliceStandIn, policeOf } from "../images/standin.js";
 import { abroadAll, abroadOf, ladderPools, locatedIn, shotAtEvent, stillInPool, topicsOf, unfitTitle } from "../images/ladder.js";
 import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
@@ -328,6 +328,47 @@ await check("topic words in another sense do not pick a pool", () => {
   assert.ok(!subjects("Princess Catherine shares cancer experience").includes("Share market"));
   assert.ok(subjects("BHP shares jump on copper price").includes("Share market"));
   assert.ok(subjects("Asia shares head for worst week since 2020").includes("Share market"));
+});
+
+await check("a crime word in a few of many headlines, or a drone shot down, is not a crime story (22 Nov 2026)", () => {
+  const story = (titles: string[], section: string, summaries: string[] = []) => ({ ...reports(titles, summaries), section }) as Story;
+  const patriarchy = "Grand Theft Auto is actually a manual, and it might just crash the patriarchy";
+  const game = story([
+    patriarchy, patriarchy, patriarchy,
+    "'Grand Theft Auto VI: The Album' Is All Over the Place (in a Good Way)",
+    "Is the moral panic over Grand Theft Auto valid?",
+    "Adelaide radio hosts among first to complete Grand Theft Auto VI",
+    "'A new record for entertainment': Grand Theft Auto VI sales hit $3.8bn on first day of release",
+    "Grand Theft Auto VI: The Right's Newest Culture War Is Over a Video Game",
+    "'The greatest game ever made': readers and Guardian staff on Grand Theft Auto VI",
+    "Grand Theft Auto VI and How We Spend Our Time",
+    "Police issue Grand Theft Auto VI warnings as game finally launches this week",
+    "'Grand Theft Auto 6' Is a Perfect Game. Rushing Through It Would Be a Mistake",
+  ], "tech");
+  assert.ok(!isCrimeStory(game, false));
+  assert.ok(isCrimeStory(story(["Man charged over woman's death in Logan", "Logan woman's death: partner to face court", "Tributes flow for Logan mother"], "local-qld"), true));
+  const strikes = story(
+    ["Bahrain says Iran struck industrial site as tankers hit in Hormuz", "Iran says it has attacked US military posts in Bahrain"],
+    "world",
+    ["Bahrain accused Iran of striking a civilian industrial site on Saturday evening. Tehran reported shooting down a drone."],
+  );
+  assert.ok(!isCrimeStory(strikes, false));
+  assert.ok(!ladderPools(strikes, [], false).some((p) => p.subject === "Justice"));
+  // France 24's own words, typo and all.
+  strikes.items[0]!.summary = "Tehran reported shooting dow a US drone amid stalled efforts to end the war.";
+  assert.ok(!isCrimeStory(strikes, false));
+  assert.ok(isCrimeStory(story(["Two hurt in shooting at Perth shopping centre"], "local-wa"), false));
+  // A held police vehicle is recognised, so it goes once its story is no longer a crime story.
+  assert.ok(isPoliceStandIn(photo({ src: "https://example/sapol.jpg", subject: "South Australia Police vehicle", standIn: true })));
+  assert.ok(!isPoliceStandIn(photo({ src: "https://example/court.jpg", subject: "Courts, South Australia", standIn: true, related: true })));
+});
+
+await check("a fire in a building is not a bushfire; the Moon is astronomy, not a laboratory (22 Nov 2026)", () => {
+  const subjects = (titles: string[]) => topicsOf(reports(titles)).map((t) => t.subject);
+  assert.ok(!subjects(["Three killed in blaze at Indonesian candy factory", "Fire at confectionery factory in Indonesia leaves three dead"]).includes("Bushfire"));
+  assert.ok(subjects(["Blaze threatens homes as firefighters battle bushfire near Perth"]).includes("Bushfire"));
+  assert.equal(subjects(["Don't turn the moon into the Wild West, scientists warn", "Scientists turn Moon dust into LEGO-like bricks for future lunar bases"])[0], "Astronomy");
+  assert.ok(!subjects(["Bruno Mars announces Australian tour"]).includes("Astronomy"));
 });
 
 await check("Premier League is football, not politics; a navy ship is not shown on a war abroad", () => {

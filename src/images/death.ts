@@ -38,8 +38,11 @@ export function isDeathStory(story: Story): boolean {
   return diedIn(shown) || diedIn(story.headline.title) || titles.filter(diedIn).length * 2 > titles.length;
 }
 
-/** A shooting, stabbing or murder. A stethoscope does not show that, so the story's picture is chosen like any other. */
-const VIOLENT_DEATH = /\b(shootings?|gunshots?|shot dead|stabbed|stabbing|murder(?:ed|s)?|homicides?)\b/i;
+/**
+ * A shooting, stabbing or murder. A stethoscope does not show that, so the story's picture is chosen like any other.
+ * "Tehran reported shooting down a drone": bringing down a drone, missile or aircraft is not a shooting.
+ */
+const VIOLENT_DEATH = /\b(shootings?(?!\s+down?\b)|gunshots?|shot dead|stabbed|stabbing|murder(?:ed|s)?|homicides?)\b/i;
 
 export function violentDeath(story: Story): boolean {
   const text = [shownHeadline(story), story.headline.title, ...story.items.slice(0, 5).map((i) => `${i.title} ${i.summary ?? ""}`)].join(" ");

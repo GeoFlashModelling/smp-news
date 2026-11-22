@@ -24,7 +24,7 @@ import {
 } from "./library.js";
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { clipStats, photoScores } from "./clip.js";
-import { isCrimeStory, looksLikePolice, policePhotos, storyOrder } from "./standin.js";
+import { isCrimeStory, isPoliceStandIn, looksLikePolice, policePhotos, storyOrder } from "./standin.js";
 import { ladderPools, poolChoices, showsPool, stillInPool } from "./ladder.js";
 import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
@@ -278,7 +278,10 @@ export async function selectPhotos(
       // A related photo from a pool the story no longer reaches (a rule changed: "Premier League" is not politics) goes.
       // So does one its saved pool no longer offers (pruned, or named for an event).
       const heldPool = held?.photo.related === true ? ladderPools(story, await storyEntities(story, cache), isCrimeStory(story, legal)).find((p) => p.subject === held.subject) : undefined;
-      const stale = held?.photo.related === true && (!heldPool || (await stillInPool(heldPool, (src) => fileKey(src) === fileKey(held.photo.src))) === false);
+      // A police vehicle on a story that is no longer a crime story (a rule changed: a video game's launch) goes too.
+      const stale =
+        (held?.photo.related === true && (!heldPool || (await stillInPool(heldPool, (src) => fileKey(src) === fileKey(held.photo.src))) === false)) ||
+        (held !== undefined && isPoliceStandIn(held.photo) && !isCrimeStory(story, legal));
       if (held?.photo.standIn && !stale && !(minutes > 0 && grew && front.has(story.id)) && !heldBlocked(lib, held.subject, held.photo, used)) {
         why(`${held.photo.related ? "related" : held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
         if (take(held.photo)) {

@@ -25,7 +25,7 @@ const POLICE: Record<string, { category: string; subject: string }> = {
   NZ: { category: "Police automobiles in New Zealand", subject: "New Zealand Police car" },
 };
 const NZ_REGIONS = new Set(["Auckland", "Wellington", "Christchurch", "Otago", "Southland", "Bay of Plenty", "Northland"]);
-const CRIME = /\b(police|stab(bed|bing|bings)?|shoot(ing|ings)?|shot|murder(ed|s)?|manslaughter|assault(ed)?|burglar(y|ies)|robber(y|ies)|arrest(ed|s)?|charged|crime|criminal|drugs?|cartel|traffick(ing|ed)|siege|manhunt|crash(es)?|collision|ram-raid|carjack(ing|ed))\b/i;
+const CRIME = /\b(police|stab(bed|bing|bings)?|shoot(ing|ings)?(?!\s+down?\b)|shot(?!\s+down?\b)|murder(ed|s)?|manslaughter|assault(ed)?|burglar(y|ies)|robber(y|ies)|arrest(ed|s)?|charged|crime|criminal|drugs?|cartel|traffick(ing|ed)|siege|manhunt|crash(es)?|collision|ram-raid|carjack(ing|ed))\b/i;
 const FILES_LISTED = 200;
 const TIMEOUT_MS = 20_000;
 /**
@@ -57,9 +57,26 @@ export function medicalTrial(story: Story): boolean {
   return story.items.some((i) => MEDICAL_TRIAL.test(i.title) || MEDICAL_TRIAL.test(i.summary.slice(0, 400)));
 }
 
+/**
+ * A crime word in a few of many headlines is a passing mention: "Police issue Grand Theft Auto VI warnings" and
+ * "…might just crash the patriarchy" among a dozen headlines about the game's launch (22 Nov 2026). Syndicated copies
+ * of one headline count once.
+ */
+const CRIME_SHARE = 1 / 3;
+
 export function isCrimeStory(story: Story, legal: boolean): boolean {
+  if (violentDeath(story)) return true;
   const court = medicalTrial(story) ? COURT_TITLE_NOT_TRIAL : COURT_TITLE;
-  return violentDeath(story) || story.items.some((i) => CRIME.test(i.title) || (legal && court.test(i.title)));
+  const titles = [...new Set(story.items.map((i) => i.title.trim().toLowerCase()))];
+  const named = titles.filter((t) => CRIME.test(t) || (legal && court.test(t))).length;
+  return named > 0 && named >= titles.length * CRIME_SHARE;
+}
+
+const POLICE_SUBJECTS = new Set(Object.values(POLICE).map((p) => p.subject));
+
+/** A police vehicle shown as a crime story's stand-in (`policePhotos`). */
+export function isPoliceStandIn(photo: Photo): boolean {
+  return photo.standIn === true && photo.related !== true && POLICE_SUBJECTS.has(photo.subject);
 }
 
 /**

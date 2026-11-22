@@ -19,7 +19,8 @@
     "ai-test": "tsx src/tools/ai-test.ts",
     "image-test": "tsx src/tools/image-select-test.ts",
     "picture-check": "tsx src/tools/picture-check.ts",
-    "build-pools": "tsx src/tools/build-pools.ts"
+    "build-pools": "tsx src/tools/build-pools.ts",
+    "diag": "tsx src/tools/diag.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.2",
