@@ -5,12 +5,16 @@ const DEATH = /\b(dies|died|has died|death of|dead at \d+|passes away|passed awa
 /** "Nation mourns Dai Henwood", "mourns the loss of": a person or a death, not "mourns 'race to the bottom'" or "mourns decline". */
 const MOURNED = /\b[Mm]ourn(s|ed|ing)?\s+(?:[Tt]he\s+)?(?:[Dd]eath|[Ll]oss|[Pp]assing|(?:[Ff]or\s+)?\p{Lu}\p{Ll}+\s+\p{Lu}\p{Ll}+)/u;
 
-/** Medical photos for death stories, by cause; the last one is the default. Checked by eye: no people. */
-const MEDICAL: { match: RegExp; file: string; caption: string }[] = [
-  { match: /\binjur(y|ies|ed)\b|\bfall\b|\bfell\b|\bcrash(ed)?\b|\baccident\b|\bcollision\b|\bdrown(s|ed|ing)?\b|\bstruck\b/i, file: "2017 Mercedes-Benz Sprinter (W 906) 313 CDI MWB van, St John Ambulance (2017-12-09).jpg", caption: "a St John ambulance" },
-  { match: /\bcancer\b|\btumou?r\b|\bleuka?emia\b|\blymphoma\b|\bmelanoma\b/i, file: "Linear Accelerator - Elekta Compact model.jpg", caption: "a radiotherapy machine" },
-  { match: /\bheart\b|\bcardiac\b|\bstroke\b/i, file: "Vital signs monitor display.jpg", caption: "a hospital vital signs monitor" },
-  { match: /./, file: "Stethoscope-2.jpg", caption: "a stethoscope" },
+/**
+ * Medical photos for death stories, by cause; the last one is the default. Checked by eye: no people. A file is
+ * shown once per edition, so the default has several: two deaths on one picture machine (Fred Nile and Peter Fluck,
+ * 22 Nov 2026) left the second with none.
+ */
+const MEDICAL: { match: RegExp; files: string[]; caption: string }[] = [
+  { match: /\binjur(y|ies|ed)\b|\bfall\b|\bfell\b|\bcrash(ed)?\b|\baccident\b|\bcollision\b|\bdrown(s|ed|ing)?\b|\bstruck\b/i, files: ["2017 Mercedes-Benz Sprinter (W 906) 313 CDI MWB van, St John Ambulance (2017-12-09).jpg"], caption: "a St John ambulance" },
+  { match: /\bcancer\b|\btumou?r\b|\bleuka?emia\b|\blymphoma\b|\bmelanoma\b/i, files: ["Linear Accelerator - Elekta Compact model.jpg"], caption: "a radiotherapy machine" },
+  { match: /\bheart\b|\bcardiac\b|\bstroke\b/i, files: ["Vital signs monitor display.jpg"], caption: "a hospital vital signs monitor" },
+  { match: /./, files: ["Stethoscope-2.jpg", "Black Stethoscope.jpg", "2023 Stetoskop.jpg", "Doctors stethoscope 1.jpg"], caption: "a stethoscope" },
 ];
 
 /** "Man dead, another arrested", "Arrest after man's death", "One person killed in crash", "Woman found dead". */
@@ -70,7 +74,7 @@ export function confirmedPerson(story: Story, description: string, now: Date): b
 }
 
 /** The medical photo for a death story, by the cause its reports give. */
-export function medicalPhoto(story: Story): { file: string; caption: string } {
+export function medicalPhoto(story: Story): { files: string[]; caption: string } {
   const text = story.items.slice(0, 5).map((i) => `${i.title} ${i.summary}`).join(" ");
   return MEDICAL.find((m) => m.match.test(text))!;
 }

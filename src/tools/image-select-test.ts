@@ -15,6 +15,7 @@ import { abroadAll, abroadOf, ladderPools, locatedIn, topicsOf } from "../images
 import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
 import { hostedName } from "../site/host-photos.js";
+import { medicalPhoto } from "../images/death.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
 import type { Item } from "../lib/normalise.js";
@@ -272,6 +273,10 @@ await check("a hosted photo keeps one file name per address, with its own extens
   assert.match(hostedName(url), /^[0-9a-f]{16}\.jpg$/);
   assert.match(hostedName("https://upload.wikimedia.org/x/500px-Logo.png"), /\.png$/);
   assert.notEqual(hostedName(url), hostedName(url.replace("500px", "960px")));
+});
+
+await check("two quiet deaths on one machine each get a medical photo", () => {
+  assert.ok(medicalPhoto(reports(["Veteran NSW politician Fred Nile dies at 92"])).files.length >= 2);
 });
 
 await check("airlifted to hospital is an accident, not Health", () => {

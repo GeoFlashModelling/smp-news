@@ -632,7 +632,10 @@ async function quietDeath(
     }
   }
   const row = medicalPhoto(story);
-  const photo = (await findFiles(new Map([[row.file, row.caption]]), cache)).get(row.file) ?? null;
-  if (!photo || used.has(fileKey(photo.src)) || isRejected(lib, "*", photo.src)) return null;
-  return { photo, kind: "medical", subject: row.caption };
+  const found = await findFiles(new Map(row.files.map((file) => [file, row.caption])), cache);
+  for (const file of storyOrder(story.id, row.files, (f) => f)) {
+    const photo = found.get(file);
+    if (photo && !used.has(fileKey(photo.src)) && !isRejected(lib, "*", photo.src)) return { photo, kind: "medical", subject: row.caption };
+  }
+  return null;
 }
