@@ -130,7 +130,8 @@ async function publish(sources: Source[], now: Date, itemCount: number, stories:
   const outDir = resolve(process.env.EDITION_OUT ?? "dist");
   const [facts, weather, quiz] = await extras;
   const front = frontPage(stories, now, writable);
-  const hosted = await hostPhotos(stories, now);
+  // Front-page photos first: the time allowed may not reach them all, and the rest are fetched next edition.
+  const hosted = await hostPhotos([...new Set([...onFront, ...stories])], now);
   useHostedPhotos(hosted);
   const files = await generateSite(pathToFileURL(`${outDir}/`), stories, front, sources, now, { facts, weather, quiz });
   await copyHostedPhotos(hosted, outDir);

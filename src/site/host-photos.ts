@@ -39,18 +39,21 @@ async function exists(file: string): Promise<boolean> {
   }
 }
 
-async function fetchTo(url: string, file: string, until: number): Promise<boolean> {
+/** Fetches one photo into the cache: "ok", or why not ("429 upload.wikimedia.org", "timeout", "out of time"). */
+async function fetchTo(url: string, file: string, until: number): Promise<string> {
   const left = until - Date.now();
-  if (left <= 0) return false;
+  if (left <= 0) return "out of time";
+  const host = new URL(url).hostname;
   try {
     const res = await fetch(url, { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(Math.min(TIMEOUT_MS, left)) });
-    if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) return false;
+    if (!res.ok) return `${res.status} ${host}`;
+    if (!(res.headers.get("content-type") ?? "").startsWith("image/")) return `not an image ${host}`;
     const body = Buffer.from(await res.arrayBuffer());
-    if (body.length < SMALLEST) return false;
+    if (body.length < SMALLEST) return `empty ${host}`;
     await writeFile(file, body);
-    return true;
-  } catch {
-    return false;
+    return "ok";
+  } catch (error) {
+    return `${(error as Error).name === "TimeoutError" ? "timeout" : "failed"} ${host}`;
   }
 }
 
@@ -81,10 +84,13 @@ export async function hostPhotos(stories: Story[], now: Date): Promise<Map<strin
   const until = Date.now() + BUDGET_MS;
   let next = 0;
   let fetched = 0;
+  const why = new Map<string, number>();
   const worker = async () => {
     while (next < missing.length) {
       const url = missing[next++]!;
-      if (await fetchTo(url, join(CACHE_DIR, hostedName(url)), until)) fetched++;
+      const result = await fetchTo(url, join(CACHE_DIR, hostedName(url)), until);
+      if (result === "ok") fetched++;
+      else why.set(result, (why.get(result) ?? 0) + 1);
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
@@ -101,6 +107,7 @@ export async function hostPhotos(stories: Story[], now: Date): Promise<Map<strin
   }
   const gone = await prune(used, now);
   console.log(`Photos hosted with the site: ${hosted.size}/${urls.length} (fetched ${fetched} new, ${missing.length - fetched} left linked to the source${gone ? `, ${gone} old files removed` : ""}).`);
+  if (why.size) console.log(`  not fetched: ${[...why].sort((a, b) => b[1] - a[1]).map(([reason, n]) => `${reason} ×${n}`).join(", ")}`);
   return hosted;
 }
 
