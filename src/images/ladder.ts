@@ -73,7 +73,7 @@ const TOPICS: Topic[] = [
   // "Shares" only with a market verb: "Princess shares her story" and "the lion's share" are not the market.
   { subject: "Share market", words: /\b(ASX|shares (price|prices|fell|fall|falls|falling|rose|rise|rises|rising|jump(ed|s|ing)?|slump(ed|s|ing)?|surg(e|ed|es|ing)|plung(e|ed|es|ing)|soar(ed|s|ing)?|tumbl(e|ed|es|ing)|drop(ped|s|ping)?|climb(ed|s|ing)?|rall(y|ied|ies|ying)|slide|slid|sink|sank|tank(ed|s|ing)?|crash(ed|es|ing)?|slip(ped|s|ping)?|gain(ed|s|ing)?|div(e|ed|es|ing)|rebound(ed|s|ing)?|head(ed|s|ing)?|end(ed|s)?|clos(e|ed|es)|open(ed|s)?|hit|edg(e|ed|es)|in)|share (price|prices|market|sale|buyback|trading)|stocks?|sharemarket|share market|Wall Street|S&P|Dow|Nasdaq|investors?|IPO|initial public offering|listing)\b/i, categories: ["Stock exchanges", "New York Stock Exchange", "Australian Securities Exchange"], looks: "a photo of a stock exchange", building: true },
   { subject: "Cryptocurrency", words: /\b(bitcoin|crypto(currency|currencies)?|blockchain)\b/i, categories: ["Bitcoin"], looks: "a photo of bitcoin coins" },
-  { subject: "Economy", words: /\b(interest rates?|Reserve Bank|RBA|inflation|economy|economic|recession|GDP|cost of living|financial (squeeze|stress|hardship)|Treasurer|tax(es)?|budget|banks?)\b/i, categories: ["Money", "Australian dollar", "Banknotes of Australia", "Coins of Australia", "Reserve Bank of Australia"], looks: "a photo of money" },
+  { subject: "Economy", words: /\b(interest rates?|Reserve Bank|RBA|inflation|economy|economic|recession|GDP|cost of living|financial (squeeze|stress|hardship)|Treasurer|tax(es)?|budget|banks?)\b/i, categories: ["Money", "Australian dollar", "Banknotes of Australia", "Coins of Australia", "Reserve Bank of Australia", "Wallets", "Credit cards", "Bank branches in Australia"], looks: "a photo of money, a wallet, a bank card or a bank" },
   { subject: "Housing", words: /\b(housing|house prices?|property|rents?|renters|rental|mortgages?|home ?owners?|real estate|homelessness|homes)\b/i, categories: ["Houses in Australia"], looks: "a photo of houses", building: true },
   { subject: "Retail", words: /\b(retail(ers?)?|shoppers?|shopping|supermarkets?|Coles|Woolworths|Aldi|grocer(y|ies)|consumers?)\b/i, categories: ["Supermarket shelves", "Supermarkets in Australia"], looks: "a photo of a supermarket", building: true },
   { subject: "Work", words: /\b(jobs?|workers?|workplace|unemployment|wages?|unions?|industrial action|employ(ers?|ees?|ment)|workforce|side hustles?|gig (economy|work|workers?)|second jobs?)\b/i, categories: ["Construction workers"], looks: "a photo of people at work" },
@@ -151,7 +151,7 @@ const COURTS: Record<string, { subject: string; categories: string[] }> = {
 };
 const courtPool = (c: { subject: string; categories: string[] }): Pool => ({ ...c, looks: "a photo of a courthouse building" });
 /** A crime story with no state, place or court (owner: never without a photo) shows no place at all. */
-const JUSTICE: Pool = { subject: "Justice", categories: ["Scales of justice", "Gavels", "Courtrooms"], looks: "a photo of the scales of justice, a judge's gavel or a courtroom" };
+const JUSTICE: Pool = { subject: "Justice", categories: ["Scales of justice", "Gavels", "Courtrooms", "Witness stands", "Jury boxes"], looks: "a photo of the scales of justice, a judge's gavel or a courtroom" };
 /** Words of Australian politics: a headline with them is an Australian story whatever country it names. */
 const AUSTRALIAN_POLITICS = /\b(PM|Albanese|Canberra|federal|Coalition|Labor|Liberals?|Greens|One Nation|Nationals|Teals?|Dutton|Ley)\b/;
 /** "British PM Burnham" is another country's PM, so it is not a word of Australian politics. */
@@ -383,7 +383,7 @@ async function listCategory(category: string, cache: ImageCache): Promise<Listin
  * Elections pool). A pool whose own subject is the event keeps it.
  */
 const EVENT_TITLE =
-  /\b(protests?|protesters?|demonstrations?|rall(y|ies)|occupation|riots?|internet blackout|vigils?|funerals?|half[- ]mast|proclamation|ceremon(y|ies)|coronation|inaugurations?|solidarity|squad|burnt out|fire damage|war in|war work|security patrol|posters?|portraits?)\b/i;
+  /\b(protests?|protesters?|demonstrations?|rall(y|ies)|occupation|riots?|internet blackout|vigils?|funerals?|half[- ]mast|proclamation|ceremon(y|ies)|coronation|inaugurations?|solidarity|squad|burnt out|fire damage|war in|war work|security patrol|posters?|portraits?|victims?|massacres?|prisoners? of war|trial of)\b/i;
 
 export function shotAtEvent(title: string, pool: Pool): boolean {
   const event = title.replace(/_/g, " ").match(EVENT_TITLE)?.[0];
@@ -395,17 +395,25 @@ export function unfitTitle(title: string, pool: Pool): boolean {
   return OLD_TITLE.test(title.replace(/_/g, " ")) || shotAtEvent(title, pool);
 }
 
+/** Each category's files in turn (first of each, then second of each…), so a large first category cannot fill the pool. */
+export function takeTurns(lists: string[][]): string[] {
+  const out: string[] = [];
+  for (let i = 0; lists.some((list) => i < list.length); i++) for (const list of lists) if (i < list.length) out.push(list[i]!);
+  return out;
+}
+
 /** A pool's photos: free, landscape JPEGs from its categories (and their first subcategories when few). */
 export async function poolPhotos(pool: Pool, cache: ImageCache, size = POOL_SIZE): Promise<Photo[]> {
-  const files: string[] = [];
+  const lists: string[][] = [];
   for (const category of pool.categories) {
     const listing = await listCategory(category, cache);
-    files.push(...listing.files);
+    const files = [...listing.files];
     if (listing.files.length < ENOUGH) {
       for (const sub of listing.subcategories.slice(0, SUBCATEGORIES)) files.push(...(await listCategory(sub, cache)).files);
     }
+    lists.push(files);
   }
-  const unique = [...new Set(files)].slice(0, size);
+  const unique = [...new Set(takeTurns(lists))].slice(0, size);
   const found = await findFiles(new Map(unique.map((f) => [f, pool.subject])), cache);
   return unique.flatMap((f) => {
     const photo = found.get(f);

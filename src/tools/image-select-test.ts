@@ -12,11 +12,11 @@ import { deathRoute, gatherCandidates, heldGrew, medicalOrder, namedEnough, poli
 import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
 import { ImageCache } from "../images/cache.js";
 import { isCrimeStory, isPoliceStandIn, policeOf } from "../images/standin.js";
-import { abroadAll, abroadOf, ladderPools, locatedIn, shotAtEvent, stillInPool, topicsOf, unfitTitle } from "../images/ladder.js";
+import { abroadAll, abroadOf, ladderPools, locatedIn, shotAtEvent, stillInPool, takeTurns, topicsOf, unfitTitle } from "../images/ladder.js";
 import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
 import { hostedName } from "../site/host-photos.js";
-import { isDeathStory, medicalPhoto } from "../images/death.js";
+import { isDeathStory, medicalPhoto, medicalRows } from "../images/death.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
 import { stripBoilerplate, type Item } from "../lib/normalise.js";
@@ -320,6 +320,15 @@ await check("two crash deaths each get an ambulance, their own region's first (2
   assert.equal(new Set(medicalOrder(wa, row)).size, row.files.length);
   assert.equal(medicalPhoto(reports(["3yo boy dies after being hit by car at holiday park in Bateau Bay, NSW"])).caption, row.caption);
   assert.equal(medicalPhoto(reports(["Veteran NSW politician Fred Nile dies at 92"])).caption, "a stethoscope");
+  // Once its own row is all shown, a death falls back to the stethoscopes (a measles death had none on 22 Nov 2026).
+  assert.deepEqual(medicalRows(wa).map((r) => r.caption), [row.caption, "a stethoscope"]);
+  assert.ok(medicalRows(reports(["Fred Nile dies at 92"])).length === 1 && medicalRows(reports(["Fred Nile dies at 92"]))[0]!.files.length >= 8);
+});
+
+await check("a pool lists its categories in turn, so a big first category leaves room for the rest (22 Nov 2026)", () => {
+  // Economy's "Money" (141 files) filled all 160 listed, so wallets and bank branches were never seen.
+  assert.deepEqual(takeTurns([["m1", "m2", "m3"], ["w1"], ["c1", "c2"]]), ["m1", "w1", "c1", "m2", "c2", "m3"]);
+  assert.deepEqual(takeTurns([]), []);
 });
 
 await check("airlifted to hospital is an accident, not Health", () => {
@@ -855,6 +864,12 @@ await check("a pool photo named for an event (a vigil, flags at half-mast) is ne
   assert.ok(shotAtEvent("New_Zealand_Parliament_buildings_with_flags_at_half-mast", parliament));
   assert.ok(!shotAtEvent("Beehive and Parliament House at night", parliament));
   assert.ok(!shotAtEvent("Climate rally in Sydney", { subject: "Rally", categories: [], looks: "a photo of a rally" }));
+  // 22 Nov 2026: the wider Economy and Justice listings brought these in.
+  const money = { subject: "Economy", categories: [], looks: "a photo of money, a wallet, a bank card or a bank" };
+  assert.ok(shotAtEvent("9-11 victim red wallet", money));
+  assert.ok(shotAtEvent("The trial of the anarchists in Chicago", { subject: "Justice", categories: [], looks: "a photo of a courtroom" }));
+  assert.ok(!shotAtEvent("Australian banknotes in wallet", money));
+  assert.ok(!shotAtEvent("Courtroon in Suekawa Memorial Hall", { subject: "Justice", categories: [], looks: "a photo of a courtroom" }));
   const nz = ladderPools(reports(["National MP Nicola Grigg takes medical leave", "Wellington MP takes leave"]), [], false).find((p) => p.subject === "New Zealand Parliament");
   assert.ok(nz, "NZ Parliament pool");
   assert.equal(await stillInPool(nz!, (src) => src.includes("Norway_Solidarity")), false);

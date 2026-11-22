@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isLegalRisk } from "../ai/legal-risk.js";
 import type { Story } from "../lib/stories.js";
 import { ImageCache } from "./cache.js";
-import { attackDeath, confirmedPerson, deceasedName, isDeathStory, medicalPhoto, violentDeath } from "./death.js";
+import { attackDeath, confirmedPerson, deceasedName, isDeathStory, medicalRows, violentDeath } from "./death.js";
 import { PICTURE_MODEL, pickPhoto, pictureModel, pictureSearches, storyForModel, type PictureModel } from "./ollama.js";
 import { looker, lookedWrong, looksRight } from "./look.js";
 import { shotElsewhere } from "./place.js";
@@ -647,11 +647,12 @@ async function quietDeath(
       return { photo: { ...found, person: true }, kind: "portrait", subject: name };
     }
   }
-  const row = medicalPhoto(story);
-  const found = await findFiles(new Map(row.files.map((file) => [file, row.caption])), cache);
-  for (const file of medicalOrder(story, row)) {
-    const photo = found.get(file);
-    if (photo && !used.has(fileKey(photo.src)) && !isRejected(lib, "*", photo.src)) return { photo, kind: "medical", subject: row.caption };
+  for (const row of medicalRows(story)) {
+    const found = await findFiles(new Map(row.files.map((file) => [file, row.caption])), cache);
+    for (const file of medicalOrder(story, row)) {
+      const photo = found.get(file);
+      if (photo && !used.has(fileKey(photo.src)) && !isRejected(lib, "*", photo.src)) return { photo, kind: "medical", subject: row.caption };
+    }
   }
   return null;
 }
