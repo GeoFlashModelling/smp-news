@@ -13,6 +13,7 @@ const MOURNED = /\b[Mm]ourn(s|ed|ing)?\s+(?:[Tt]he\s+)?(?:[Dd]eath|[Ll]oss|[Pp]a
  */
 const AMBULANCE = {
   WA: ["2017 Mercedes-Benz Sprinter (W 906) 313 CDI MWB van, St John Ambulance (2017-12-09).jpg"],
+  NSW: ["NSW Ambulance Sprinter 316 CDI at Boolaroo.jpg", "NSW Ambulance Service Mercedes Benz Sprinter - Flickr - Highway Patrol Images.jpg", "NSW Ambulance 650.jpg"],
   NZ: ["2022 Hato Hone St John New Zealand Ambulance.jpg", "Wellington Free Ambulance 430.jpg"],
   QLD: ["QAS Bariatric Ambulance.jpg"],
   VIC: ["Ambulance Victoria Mercedes Benz Sprinter ambulance.jpg"],

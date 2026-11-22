@@ -316,6 +316,8 @@ await check("two crash deaths each get an ambulance, their own region's first (2
   const [waFirst] = medicalOrder(wa, row);
   assert.ok(row.region?.NZ?.includes(nzFirst!));
   assert.ok(row.region?.WA?.includes(waFirst!));
+  const nsw = { ...reports(["3yo boy dies after being hit by car at holiday park in Bateau Bay, NSW"]), section: "local-nsw" } as Story;
+  assert.ok(row.region?.NSW?.includes(medicalOrder(nsw, row)[0]!));
   assert.notEqual(nzFirst, waFirst);
   assert.equal(new Set(medicalOrder(wa, row)).size, row.files.length);
   assert.equal(medicalPhoto(reports(["3yo boy dies after being hit by car at holiday park in Bateau Bay, NSW"])).caption, row.caption);
