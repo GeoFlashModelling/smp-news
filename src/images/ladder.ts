@@ -85,7 +85,8 @@ const TOPICS: Topic[] = [
   { subject: "Flood", words: /\b(floods?|flooding|flash flood|floodwaters?)\b/i, categories: ["Floods in Australia"], looks: "a photo of a flood" },
   { subject: "Storm", words: /\b(storms?|thunderstorms?|cyclones?|hail|lightning|severe weather|weather warning|heatwaves?|heat wave|rainfall|downpour|Bureau of Meteorology|BOM)\b/i, categories: ["Thunderstorms", "Cumulonimbus clouds"], looks: "a photo of storm clouds" },
   { subject: "Drought", words: /\b(drought|dry spell|water restrictions)\b/i, categories: ["Drought"], looks: "a photo of dry land" },
-  { subject: "Health", words: /\b(hospitals?|health|patients?|doctors?|nurses?|surgery|surgeons?|medical|medicine|disease|virus|vaccines?|cancer|GPs?|Medicare|emergency department|ambulances?|paramedics?|Ebola|births?|freebirth(s|ing)?|midwi(fe|ves)|maternity|pregnan(t|cy)|cholesterol|gene therapy|clinical trials?|human trials?)\b/i, categories: ["Hospitals", "Ambulances in Australia"], looks: "a photo of a hospital or an ambulance", building: true },
+  // "Airlifted to hospital" is an accident, not a health story.
+  { subject: "Health", words: /\b((?<!\b(taken|rushed|airlifted|flown|transported|conveyed|raced) to )hospitals?|health|patients?|doctors?|nurses?|surgery|surgeons?|medical|medicine|disease|virus|vaccines?|cancer|GPs?|Medicare|emergency department|ambulances?|paramedics?|Ebola|births?|freebirth(s|ing)?|midwi(fe|ves)|maternity|pregnan(t|cy)|cholesterol|gene therapy|clinical trials?|human trials?)\b/i, categories: ["Hospitals", "Ambulances in Australia"], looks: "a photo of a hospital or an ambulance", building: true },
   { subject: "Science", words: /\b(scientists?|researchers?|research|study|studies|discovery|laborator(y|ies)|CSIRO|mathematic(s|ians?)|proof)\b/i, categories: ["Laboratories"], looks: "a photo of a science laboratory" },
   { subject: "Education", words: /\b(schools?|students?|teachers?|education|classrooms?|principals?|NAPLAN|universit(y|ies)|TAFE|campus|college)\b/i, categories: ["Classrooms", "Schools in Australia", "Universities"], looks: "a photo of a school or university", building: true },
   // Not "passengers" alone: boats, buses and trains carry them too.
@@ -134,7 +135,7 @@ const COURTS: Record<string, { subject: string; categories: string[] }> = {
 };
 const courtPool = (c: { subject: string; categories: string[] }): Pool => ({ ...c, looks: "a photo of a courthouse building" });
 /** A crime story with no state, place or court (owner: never without a photo) shows no place at all. */
-const JUSTICE: Pool = { subject: "Justice", categories: ["Scales of justice", "Gavels"], looks: "a photo of the scales of justice or a judge's gavel" };
+const JUSTICE: Pool = { subject: "Justice", categories: ["Scales of justice", "Gavels", "Courtrooms"], looks: "a photo of the scales of justice, a judge's gavel or a courtroom" };
 /** Words of Australian politics: a headline with them is an Australian story whatever country it names. */
 const AUSTRALIAN_POLITICS = /\b(PM|Albanese|Canberra|federal|Coalition|Labor|Liberals?|Greens|One Nation|Nationals|Teals?|Dutton|Ley)\b/;
 /** "British PM Burnham" is another country's PM, so it is not a word of Australian politics. */
@@ -200,6 +201,7 @@ const ABROAD: Record<string, { subject: string; categories: string[] }> = {
   Gaza: { subject: "Gaza Strip", categories: ["Gaza Strip"] },
   Iran: { subject: "Tehran", categories: ["Skylines of Tehran", "Landscapes of Iran"] },
   Canada: { subject: "Canada", categories: ["Landscapes of Canada"] },
+  Mexico: { subject: "Mexico City", categories: ["Skylines of Mexico City", "Landscapes of Mexico"] },
   Poland: { subject: "Poland", categories: ["Landscapes of Poland"] },
   Philippines: { subject: "Philippines", categories: ["Landscapes of the Philippines"] },
   "Papua New Guinea": { subject: "Port Moresby", categories: ["Port Moresby", "Landscapes of Papua New Guinea"] },
@@ -211,6 +213,17 @@ export function abroadOf(lines: string[]): string | null {
   const foreign = [...countriesIn(lines.join(" | "))].filter((c) => c !== "Australia" && c !== "New Zealand");
   if (foreign.length !== 1) return null;
   return foreign[0] === "Israel and Palestine" && lines.some((l) => /\bGaza\b/.test(l)) ? "Gaza" : foreign[0]!;
+}
+/** Every foreign country the headlines name, the most named first (the Gaza Strip for Israel when they name Gaza). */
+export function abroadAll(lines: string[]): string[] {
+  const count = (c: string) => lines.filter((l) => countriesIn(l).has(c)).length;
+  // Level counts: the one named first ("Iran says it has attacked US military posts").
+  const words = lines.join(" | ").split(" ");
+  const first = (c: string) => words.findIndex((_, i) => countriesIn(words.slice(0, i + 1).join(" ")).has(c));
+  return [...countriesIn(lines.join(" | "))]
+    .filter((c) => c !== "Australia" && c !== "New Zealand")
+    .sort((a, b) => count(b) - count(a) || first(a) - first(b))
+    .map((c) => (c === "Israel and Palestine" && lines.some((l) => /\bGaza\b/.test(l)) ? "Gaza" : c));
 }
 const parliamentPool = (p: { subject: string; categories: string[] }): Pool => ({ ...p, looks: "a photo of a parliament building" });
 
@@ -298,8 +311,10 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
     ...(violent ? topics : []),
     ...(crime ? [JUSTICE] : []),
   ];
-  const country = pools.length ? null : abroadOf(lines);
-  if (country && ABROAD[country]) pools.push(abroadPool(ABROAD[country]!));
+  // A story abroad ends with every country it names, the most named first: a live search can come back empty
+  // ("Bahrain"), and the Justice pool runs out when many crime stories abroad share it.
+  const countries = abroad ? abroadAll(lines) : pools.length ? [] : [abroadOf(lines)];
+  for (const country of countries) if (country && ABROAD[country]) pools.push(abroadPool(ABROAD[country]!));
   return pools.filter((p, i) => pools.findIndex((q) => q.subject === p.subject) === i);
 }
 
@@ -392,6 +407,8 @@ export async function poolChoices(pool: Pool, cache: ImageCache): Promise<{ phot
 const NOT_IT = [
   "a map", "a diagram with boxes and lines", "a chart or a graph", "a drawing or an illustration", "a document or a page of text",
   "a close-up portrait photo of a person's face", "an old black and white photograph",
+  // 22 Nov 2026: the Justice pool took two postage stamps, a book cover and an engraving of scales.
+  "a postage stamp", "a book cover", "an engraving or painting",
 ];
 const LOOKS = 0.24;
 /**
@@ -409,7 +426,7 @@ const DRAWN = -0.012;
  */
 export async function showsPool(photo: Photo, pool: Pool, cache: ImageCache): Promise<boolean> {
   const avoid = [...NOT_IT, ...(pool.avoid ?? [])];
-  const key = `poolok4:${pool.looks}|${(pool.avoid ?? []).join(",")}|${photo.src}`;
+  const key = `poolok5:${pool.looks}|${(pool.avoid ?? []).join(",")}|${photo.src}`;
   const known = cache.get<boolean>(key);
   if (known !== undefined) return known;
   const scores = await Promise.all([pool.looks, ...avoid].map((label) => photoScores(label, [photo.src])));

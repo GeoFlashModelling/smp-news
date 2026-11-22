@@ -189,6 +189,7 @@ const COUNTRIES: [string, RegExp][] = [
   ["Iran", /\b(Iran|Iranian|Tehran)\b/],
   ["Iraq", /\b(Iraq|Iraqi|Baghdad)\b/],
   ["Canada", /\b(Canada|Canadian|Ottawa|Toronto)\b/],
+  ["Mexico", /\b((?<!New )Mexico|Mexican)\b/],
   ["Poland", /\b(Poland|Polish|Warsaw|Krak[oó]w)\b/],
   ["Philippines", /\b(Philippines|Filipino|Manila)\b/],
   ["Papua New Guinea", /\b(Papua New Guinea|PNG|Port Moresby)\b/],

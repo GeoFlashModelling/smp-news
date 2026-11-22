@@ -11,7 +11,7 @@ import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
-import { abroadOf, ladderPools, locatedIn, topicsOf } from "../images/ladder.js";
+import { abroadAll, abroadOf, ladderPools, locatedIn, topicsOf } from "../images/ladder.js";
 import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
 import { hostedName } from "../site/host-photos.js";
@@ -243,6 +243,16 @@ await check("a Victorian home in London, a recall in NZ and a football report ar
   );
 });
 
+await check("a story abroad ends with every country it names, the most named first", () => {
+  assert.deepEqual(abroadAll(["Iran says it has attacked US military posts in Bahrain", "Iran attacks US bases in Bahrain"]), ["Iran", "United States"]);
+  const bahrain = ladderPools(reports(["Iran says it has attacked US military posts in Bahrain"]), [], false).map((p) => p.subject);
+  assert.equal(bahrain.at(-1), "United States", bahrain.join(", "));
+  assert.ok(bahrain.includes("Tehran"), bahrain.join(", "));
+  const mexico = ladderPools(reports(["Mexico captures top drug lord 'El Chapo Isidro'"]), [], true).map((p) => p.subject);
+  assert.deepEqual(mexico.slice(-2), ["Justice", "Mexico City"]);
+  assert.deepEqual(abroadAll(["New Mexico wildfire spreads"]).includes("Mexico"), false);
+});
+
 await check("a story abroad with no other pool shows its one country, the Gaza Strip when it names Gaza", () => {
   assert.equal(abroadOf(["Israeli strike kills three distributing aid in Gaza"]), "Gaza");
   assert.equal(abroadOf(["Netanyahu meets cabinet"]), "Israel and Palestine");
@@ -250,9 +260,10 @@ await check("a story abroad with no other pool shows its one country, the Gaza S
   assert.equal(abroadOf(["Sydney man wins lottery"]), null);
   const gaza = ladderPools(reports(["Israeli strike kills three distributing aid in Gaza"]), [], false);
   assert.deepEqual(gaza.map((p) => p.subject), ["Gaza Strip"]);
-  // Only as a last resort: a story with its own topic keeps it.
-  const cricket = ladderPools(reports(["Cricket: England win the Ashes Test in London"]), [], false);
-  assert.ok(!cricket.some((p) => p.subject === "London"), cricket.map((p) => p.subject).join(", "));
+  // Only as a last resort: a story with its own topic tries it first.
+  const cricket = ladderPools(reports(["Cricket: England win the Ashes Test in London"]), [], false).map((p) => p.subject);
+  assert.ok(cricket.indexOf("Cricket") >= 0 && cricket.indexOf("Cricket") < cricket.indexOf("London"), cricket.join(", "));
+  assert.equal(cricket.at(-1), "London");
 });
 
 await check("a hosted photo keeps one file name per address, with its own extension", () => {
@@ -261,6 +272,11 @@ await check("a hosted photo keeps one file name per address, with its own extens
   assert.match(hostedName(url), /^[0-9a-f]{16}\.jpg$/);
   assert.match(hostedName("https://upload.wikimedia.org/x/500px-Logo.png"), /\.png$/);
   assert.notEqual(hostedName(url), hostedName(url.replace("500px", "960px")));
+});
+
+await check("airlifted to hospital is an accident, not Health", () => {
+  assert.ok(!topicsOf(reports(["One person dead, two airlifted to hospital after being trapped in house collapse"])).some((t) => t.subject === "Health"));
+  assert.ok(topicsOf(reports(["Queensland hospital wait times blow out"])).some((t) => t.subject === "Health"));
 });
 
 await check("topic words in another sense do not pick a pool", () => {
