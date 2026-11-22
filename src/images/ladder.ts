@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { USER_AGENT } from "../lib/http.js";
+import { countriesIn } from "../lib/cluster.js";
 import type { Story } from "../lib/stories.js";
 import type { ImageCache } from "./cache.js";
 import { photoScores } from "./clip.js";
@@ -160,6 +161,40 @@ const HOME: Record<string, { subject: string; categories: string[] }> = {
   AU: { subject: "Australia", categories: ["Landscapes of Australia"] },
 };
 const homePool = (h: { subject: string; categories: string[] }): Pool => ({ ...h, looks: `a landscape photo of ${h.subject}`, avoid: NOT_AN_EVENT });
+
+/**
+ * Owner, 22 Nov 2026: a story abroad with no other pool shows its country, as a last resort. Keyed by `countriesIn`
+ * in `cluster.ts`; Israel and Palestine share a key there, so the Gaza Strip has its own entry, chosen by name.
+ */
+const ABROAD: Record<string, { subject: string; categories: string[] }> = {
+  "United States": { subject: "United States", categories: ["Landscapes of the United States"] },
+  "United Kingdom": { subject: "London", categories: ["Skylines of London"] },
+  Italy: { subject: "Italy", categories: ["Landscapes of Italy"] },
+  France: { subject: "Paris", categories: ["Skylines of Paris"] },
+  Germany: { subject: "Berlin", categories: ["Skylines of Berlin"] },
+  Spain: { subject: "Spain", categories: ["Landscapes of Spain"] },
+  Russia: { subject: "Moscow", categories: ["Skylines of Moscow", "Landscapes of Russia"] },
+  Ukraine: { subject: "Ukraine", categories: ["Landscapes of Ukraine"] },
+  China: { subject: "Beijing", categories: ["Skylines of Beijing", "Landscapes of China"] },
+  Japan: { subject: "Japan", categories: ["Landscapes of Japan"] },
+  India: { subject: "Mumbai", categories: ["Skylines of Mumbai"] },
+  Indonesia: { subject: "Indonesia", categories: ["Landscapes of Indonesia"] },
+  "Israel and Palestine": { subject: "Israel", categories: ["Landscapes of Israel"] },
+  Gaza: { subject: "Gaza Strip", categories: ["Gaza Strip"] },
+  Iran: { subject: "Tehran", categories: ["Skylines of Tehran", "Landscapes of Iran"] },
+  Canada: { subject: "Canada", categories: ["Landscapes of Canada"] },
+  Poland: { subject: "Poland", categories: ["Landscapes of Poland"] },
+  Philippines: { subject: "Philippines", categories: ["Landscapes of the Philippines"] },
+  "Papua New Guinea": { subject: "Port Moresby", categories: ["Port Moresby", "Landscapes of Papua New Guinea"] },
+};
+const abroadPool = (a: { subject: string; categories: string[] }): Pool => ({ ...a, looks: `a landscape or city photo of ${a.subject}`, avoid: NOT_AN_EVENT });
+
+/** The one foreign country the headlines name (the Gaza Strip when they name Gaza), or null for none or several. */
+export function abroadOf(lines: string[]): string | null {
+  const foreign = [...countriesIn(lines.join(" | "))].filter((c) => c !== "Australia" && c !== "New Zealand");
+  if (foreign.length !== 1) return null;
+  return foreign[0] === "Israel and Palestine" && lines.some((l) => /\bGaza\b/.test(l)) ? "Gaza" : foreign[0]!;
+}
 const parliamentPool = (p: { subject: string; categories: string[] }): Pool => ({ ...p, looks: "a photo of a parliament building" });
 
 /** Every topic, parliament, court and home pool: built once into `POOL_FILE` by `npm run build-pools`. */
@@ -170,6 +205,7 @@ export function fixedPools(): Pool[] {
     ...Object.values(COURTS).map(courtPool),
     JUSTICE,
     ...Object.values(HOME).map(homePool),
+    ...Object.values(ABROAD).map(abroadPool),
   ];
 }
 
@@ -212,7 +248,8 @@ function placePool(e: Entity): Pool {
 /**
  * The pools a story tries in order: politics, a court (its own state's, when it names one), its topics, the towns
  * and cities it names, then the states and countries it names, then its own state or New Zealand (Australia for a
- * national story). A crime story (owner: the place, a court or the police vehicle) tries its court first and no
+ * national story); a story with none of these, its one foreign country (`ABROAD`). A crime story (owner: the place,
+ * a court or the police vehicle) tries its court first and no
  * politics; a violent one no topics either (a school stabbing never shows a classroom).
  */
 export function ladderPools(story: Story, entities: Entity[], crime: boolean): Pool[] {
@@ -237,6 +274,8 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
     ...(violent ? topics : []),
     ...(crime ? [JUSTICE] : []),
   ];
+  const abroad = pools.length ? null : abroadOf(lines);
+  if (abroad && ABROAD[abroad]) pools.push(abroadPool(ABROAD[abroad]!));
   return pools.filter((p, i) => pools.findIndex((q) => q.subject === p.subject) === i);
 }
 

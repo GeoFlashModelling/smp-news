@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isLocal, LOCAL_SECTIONS, SECTIONS, toBarLean, type BarLean, type LocalSection, type Section, type Source } from "../config/sources.js";
-import { tokenize, townStatesIn, type Cluster } from "./cluster.js";
+import { countriesIn, tokenize, townStatesIn, type Cluster } from "./cluster.js";
 import { isLegalRisk } from "../ai/legal-risk.js";
 import type { StoryWriteup } from "../ai/summarise.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -181,7 +181,14 @@ function itemSections(item: Item, text: string): readonly Section[] {
   const byPath = topic ?? PATH_SECTIONS.find(([re]) => re.test(path))?.[1];
   if (byPath) return [byPath];
   const rest = item.sections.filter((s) => !isLocal(s));
-  return rest.length ? rest : ["australia"];
+  const away = abroad(text);
+  return rest.length ? rest.map((s) => (s === "australia" && away ? "world" : s)) : [away ? "world" : "australia"];
+}
+
+/** Names another country and nowhere in Australia: a WA outlet's report of a strike in Gaza is world news. */
+function abroad(text: string): boolean {
+  const countries = countriesIn(text);
+  return !countries.has("Australia") && !AU_PLACES.test(text) && [...countries].some((c) => c !== "New Zealand");
 }
 
 /**
@@ -255,7 +262,8 @@ function pickSection(items: Item[], title = ""): Section {
   for (const s of SECTION_PRIORITY) if ((counts.get(s) ?? 0) > (counts.get(best) ?? 0)) best = s;
 
   if (isLocal(best) && items.length > 1) best = "australia";
-  if (best === "world" && share(AU_PLACES) >= 0.3) best = "australia";
+  // One description in three recalling "citizens of Australia, Britain and Poland" is not an Australian angle.
+  if (best === "world" && (items.filter((i) => AU_PLACES.test(i.title)).length / items.length >= 0.3 || share(AU_PLACES) >= 0.5)) best = "australia";
   // A company story carried half by a business page and half by World or Australia was landing in the place
   // section (David Jones in Australia, an RBA rates note in World). When those labels are level, it is Business.
   const business = counts.get("business") ?? 0;

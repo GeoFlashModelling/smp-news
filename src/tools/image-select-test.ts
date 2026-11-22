@@ -11,7 +11,8 @@ import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
-import { ladderPools, topicsOf } from "../images/ladder.js";
+import { abroadOf, ladderPools, topicsOf } from "../images/ladder.js";
+import { fileByTitle } from "../lib/stories.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
 import type { Item } from "../lib/normalise.js";
@@ -182,6 +183,38 @@ await check("a fatal stabbing and a stabbing with a man in hospital, in one city
   const groups = clusterItems(items).map((c) => c.items.map((i) => i.key).sort().join(""));
   assert.ok(groups.includes("cd"), groups.join(" | "));
   assert.ok(!groups.some((g) => /[ab]/.test(g) && /[cd]/.test(g)), groups.join(" | "));
+});
+
+await check("a WA outlet's report of a strike abroad is World; a passing mention of Australians does not make it Australia", () => {
+  const item = (source: string, sections: string[], title: string, summary: string, path: string) =>
+    ({ title, summary, url: `https://example.com${path}`, sections, source: { id: source, ai_input_allowed: true } }) as unknown as Item;
+  const gaza = "Israeli strike kills three distributing aid in Gaza";
+  const story = {
+    items: [
+      item("perthnow", ["local-wa", "australia", "sport", "entertainment"], gaza, "Israel says it was targeting operatives in Gaza City.", "/news/conflict/a"),
+      item("the-west", ["local-wa", "australia"], gaza, "Israel says it was targeting operatives in Gaza City.", "/news/conflict/b"),
+      item("independent-uk", ["world"], `${gaza}, witnesses say`, "Seven aid workers were killed in a 2024 strike, including citizens of Australia, Britain and Poland", "/news/world/c"),
+    ],
+  } as unknown as Story;
+  story.headline = story.items[0]!;
+  fileByTitle(story);
+  assert.equal(story.section, "world");
+  const home = { items: [item("the-west", ["local-wa", "australia"], "Australians caught up in Gaza aid strike", "", "/news/conflict/d")] } as unknown as Story;
+  home.headline = home.items[0]!;
+  fileByTitle(home);
+  assert.equal(home.section, "australia");
+});
+
+await check("a story abroad with no other pool shows its one country, the Gaza Strip when it names Gaza", () => {
+  assert.equal(abroadOf(["Israeli strike kills three distributing aid in Gaza"]), "Gaza");
+  assert.equal(abroadOf(["Netanyahu meets cabinet"]), "Israel and Palestine");
+  assert.equal(abroadOf(["Iran attacks US bases in Bahrain"]), null);
+  assert.equal(abroadOf(["Sydney man wins lottery"]), null);
+  const gaza = ladderPools(reports(["Israeli strike kills three distributing aid in Gaza"]), [], false);
+  assert.deepEqual(gaza.map((p) => p.subject), ["Gaza Strip"]);
+  // Only as a last resort: a story with its own topic keeps it.
+  const cricket = ladderPools(reports(["Cricket: England win the Ashes Test in London"]), [], false);
+  assert.ok(!cricket.some((p) => p.subject === "London"), cricket.map((p) => p.subject).join(", "));
 });
 
 await check("a story the writer calls mixed is split apart from the next edition", () => {
