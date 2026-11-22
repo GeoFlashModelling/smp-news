@@ -137,6 +137,11 @@ const courtPool = (c: { subject: string; categories: string[] }): Pool => ({ ...
 const JUSTICE: Pool = { subject: "Justice", categories: ["Scales of justice", "Gavels"], looks: "a photo of the scales of justice or a judge's gavel" };
 /** Words of Australian politics: a headline with them is an Australian story whatever country it names. */
 const AUSTRALIAN_POLITICS = /\b(PM|Albanese|Canberra|federal|Coalition|Labor|Liberals?|Greens|One Nation|Nationals|Teals?|Dutton|Ley)\b/;
+/** "British PM Burnham" is another country's PM, so it is not a word of Australian politics. */
+function australianPolitics(line: string): boolean {
+  const own = line.replace(/\b(\p{Lu}[\p{L}.]+)\s+PM\b/gu, (all, word: string) => ([...countriesIn(word)].some((c) => c !== "Australia") ? word : all));
+  return AUSTRALIAN_POLITICS.test(own);
+}
 /** Topics whose photos are Australian (the Royal Australian Navy's ships): not for a story abroad. */
 const AUSTRALIAN_ONLY = new Set(["Defence"]);
 /** Where the event is: "attack on Zelensky's hometown in central Ukraine" is in Ukraine, not Russia. */
@@ -270,7 +275,7 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
   const places = entities.filter((e) => e.kind === "place").sort((a, b) => where(b) - where(a) || b.mentions - a.mentions);
   const named = countriesIn(lines.join(" | "));
   // New Zealand has its own section here; "PM backs up his jab at Putin" is Albanese's story.
-  const abroad = [...named].some((c) => c !== "Australia" && c !== "New Zealand") && !named.has("Australia") && !named.has("New Zealand") && !lines.some((l) => AUSTRALIAN_POLITICS.test(l));
+  const abroad = [...named].some((c) => c !== "Australia" && c !== "New Zealand") && !named.has("Australia") && !named.has("New Zealand") && !lines.some(australianPolitics);
   const region = policeOf(story);
   // Australia's parliaments are for Australian politics: Poland's defence minister is not Canberra.
   const politics = crime || abroad ? null : politicsPool(story, region);

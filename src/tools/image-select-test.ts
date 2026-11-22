@@ -251,6 +251,8 @@ await check("Premier League is football, not politics; a navy ship is not shown 
   assert.ok(!poland.some((p) => p.subject.startsWith("Parliament")), poland.map((p) => p.subject).join(", "));
   const pm = ladderPools(reports(["'He certainly heard it': PM backs up his jab at Putin"]), [], false);
   assert.ok(pm.some((p) => p.subject === "Parliament House, Canberra"), pm.map((p) => p.subject).join(", "));
+  const british = ladderPools(reports(["British PM Burnham's big worry isn't Brexit, it's Trump and Iran"]), [], false);
+  assert.ok(!british.some((p) => p.subject.startsWith("Parliament")), british.map((p) => p.subject).join(", "));
   const nz = ladderPools(reports(["NZ First MP defies calls to quit Parliament"]), [], false);
   assert.ok(nz.some((p) => p.subject === "New Zealand Parliament"), nz.map((p) => p.subject).join(", "));
   const home = ladderPools(reports(["ADF troops deploy to flood-hit towns in Queensland"]), [], false);
