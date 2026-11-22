@@ -12,7 +12,7 @@ import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSea
 import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
 import { ImageCache } from "../images/cache.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
-import { abroadAll, abroadOf, ladderPools, locatedIn, shotAtEvent, stillInPool, topicsOf } from "../images/ladder.js";
+import { abroadAll, abroadOf, ladderPools, locatedIn, shotAtEvent, stillInPool, topicsOf, unfitTitle } from "../images/ladder.js";
 import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
 import { hostedName } from "../site/host-photos.js";
@@ -748,6 +748,15 @@ await check("a pool photo named for an event (a vigil, flags at half-mast) is ne
   assert.ok(nz, "NZ Parliament pool");
   assert.equal(await stillInPool(nz!, (src) => src.includes("Norway_Solidarity")), false);
   assert.equal(await stillInPool(nz!, (src) => src.includes("Beehive_and_Parliament_House_at_night")), true);
+});
+
+await check("a saved pool photo that is old, an archive print or a named person's poster is no longer offered", () => {
+  const lab = { subject: "Science", categories: ["Laboratories"], looks: "a photo of a laboratory" };
+  assert.ok(unfitTitle("A young man conducting an experiment in a chemical laborator Wellcome L0029503", lab));
+  assert.ok(unfitTitle("76,606 College students and teachers will do war work this Summer in laboratories", lab));
+  assert.ok(unfitTitle("Anthony_Albanese_poster_on_Illawarra_Road_Marrickville_April_2022", { subject: "Elections", categories: [], looks: "a photo of a ballot box or a polling place" }));
+  assert.ok(!unfitTitle("Polling place in Tully, Queensland, 2025", { subject: "Elections", categories: [], looks: "a photo of a ballot box or a polling place" }));
+  assert.ok(!unfitTitle("CSIRO laboratory in Canberra", lab));
 });
 
 await check("a country is never matched to a historical state, nor a surname to an obscure thing sharing it", async () => {

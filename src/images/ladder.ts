@@ -62,7 +62,7 @@ const TOPICS: Topic[] = [
   { subject: "Cycling", words: /\b(cycling|cyclists?|Tour de France)\b/i, categories: ["Road bicycle racing"], looks: "a photo of a bicycle race" },
   { subject: "Swimming", words: /\b(swimm(ing|ers?))\b/i, categories: ["Swimming competitions"], looks: "a photo of a swimming race" },
   { subject: "Olympic Games", words: /\b(Olympics?|Olympians?|Paralympics?|Paralympians?|Commonwealth Games)\b/i, categories: ["Olympic stadiums"], looks: "a photo of a sports stadium" },
-  { subject: "Elections", words: /\b(elections?|by-elections?|polling (booths?|places?|day|stations?)|ballots?|voters?|how-to-vote|democracy sausages?|campaign trail)\b/i, categories: ["Democracy sausages", "Ballot boxes", "Polling stations"], looks: "a photo of a ballot box or a polling place" },
+  { subject: "Elections", words: /\b(elections?|by-elections?|polling (booths?|places?|day|stations?)|ballots?|voters?|how-to-vote|democracy sausages?|campaign trail)\b/i, categories: ["Polling stations in Australia", "Voting in Australia", "Democracy sausages", "Australian federal election, 2022"], looks: "a photo of a ballot box or a polling place" },
   { subject: "Artificial intelligence", words: /\b(AI|A\.I\.|[Aa]rtificial [Ii]ntelligence|[Cc]hatbots?|ChatGPT|OpenAI|Anthropic|[Mm]achine learning|Nvidia|[Ss]emiconductors?|[Cc]hipmakers?|[Dd]ata cent(re|er)s?)\b/, categories: ["Data centers", "Server rooms"], looks: "a photo of computer servers in a data centre" },
   { subject: "Technology", words: /\b(tech|technology|software|smartphones?|iPhone|Apple|Google|Microsoft|Meta|cyber ?(attack|security)|hackers?|hacked|data breach(es)?)\b/i, categories: ["Computer hardware"], looks: "a photo of computers or electronics" },
   { subject: "Video games", words: /\b(video games?|gaming|gamers?|PlayStation|Xbox|Nintendo|Grand Theft Auto|GTA)\b/i, categories: ["Game controllers"], looks: "a photo of a video game controller" },
@@ -331,7 +331,7 @@ const NARROWEST = 1.2;
 const SHOW_WIDTH = 400;
 /** Older photos look dated next to today's news (a 1909 swimming race, 1950s diners), as for searches. */
 const OLDEST_YEAR = 2005;
-const OLD_TITLE = /\b(1[89]\d\d)s?\b|\b(StateLib\w*|State Library|SLNSW|SLV|archives?|GN\d{4,}|historical)\b/i;
+const OLD_TITLE = /\b(1[89]\d\d)s?\b|\b(StateLib\w*|State Library|SLNSW|SLV|archives?|GN\d{4,}|historical|Wellcome)\b/i;
 
 interface Listing {
   files: string[];
@@ -364,14 +364,20 @@ async function listCategory(category: string, cache: ImageCache): Promise<Listin
  * A file named for an event: a protest, a ceremony, a vigil, flags at half-mast, a team on the steps, a burnt-out
  * building. Beside another story it says something happened that did not (22 Nov 2026: an MP's cancer leave showed
  * Parliament flying Norway's flag in solidarity; the NZ Parliament pool also held an occupation, a proclamation and
- * a protest). A pool whose own subject is the event keeps it.
+ * a protest). A poster or portrait puts a named person beside a story not about them (an Albanese poster in the
+ * Elections pool). A pool whose own subject is the event keeps it.
  */
 const EVENT_TITLE =
-  /\b(protests?|protesters?|demonstrations?|rall(y|ies)|occupation|riots?|internet blackout|vigils?|funerals?|half[- ]mast|proclamation|ceremon(y|ies)|coronation|inaugurations?|solidarity|squad|burnt out|fire damage|war in|security patrol)\b/i;
+  /\b(protests?|protesters?|demonstrations?|rall(y|ies)|occupation|riots?|internet blackout|vigils?|funerals?|half[- ]mast|proclamation|ceremon(y|ies)|coronation|inaugurations?|solidarity|squad|burnt out|fire damage|war in|war work|security patrol|posters?|portraits?)\b/i;
 
 export function shotAtEvent(title: string, pool: Pool): boolean {
   const event = title.replace(/_/g, " ").match(EVENT_TITLE)?.[0];
   return event !== undefined && !new RegExp(`\\b${event}\\b`, "i").test(`${pool.subject} ${pool.looks}`);
+}
+
+/** A saved photo the pool no longer offers: shot at an event, or old by its title (filters added after it was saved). */
+export function unfitTitle(title: string, pool: Pool): boolean {
+  return OLD_TITLE.test(title.replace(/_/g, " ")) || shotAtEvent(title, pool);
 }
 
 /** A pool's photos: free, landscape JPEGs from its categories (and their first subcategories when few). */
@@ -415,18 +421,18 @@ function savedPools(): Promise<Record<string, Photo[]>> {
 /** A pool's photos, and whether CLIP has checked them already (true for the saved pools). */
 export async function poolChoices(pool: Pool, cache: ImageCache): Promise<{ photos: Photo[]; checked: boolean }> {
   const fixed = (await savedPools())[poolKey(pool)];
-  if (fixed) return { photos: fixed.filter((p) => !shotAtEvent(p.title ?? "", pool)).map((p) => ({ ...p, subject: pool.subject })), checked: true };
+  if (fixed) return { photos: fixed.filter((p) => !unfitTitle(p.title ?? "", pool)).map((p) => ({ ...p, subject: pool.subject })), checked: true };
   return { photos: await poolPhotos(pool, cache), checked: false };
 }
 
 /**
- * Whether a saved pool still offers the file: false once it was pruned, filtered out (`shotAtEvent`) or rebuilt away,
+ * Whether a saved pool still offers the file: false once it was pruned, filtered out (`unfitTitle`) or rebuilt away,
  * so a story holding it chooses again. Null for a pool listed live, which is not asked again here.
  */
 export async function stillInPool(pool: Pool, isFile: (src: string) => boolean): Promise<boolean | null> {
   const fixed = (await savedPools())[poolKey(pool)];
   if (!fixed) return null;
-  return fixed.some((p) => isFile(p.src) && !shotAtEvent(p.title ?? "", pool));
+  return fixed.some((p) => isFile(p.src) && !unfitTitle(p.title ?? "", pool));
 }
 
 const NOT_IT = [
