@@ -85,10 +85,15 @@ export async function hostPhotos(stories: Story[], now: Date): Promise<Map<strin
   let next = 0;
   let fetched = 0;
   const why = new Map<string, number>();
+  // Wikimedia answers GitHub's machines "429 Too Many Requests" after a hundred or two: a host that says so is left
+  // alone until the next edition.
+  const refused = new Set<string>();
   const worker = async () => {
     while (next < missing.length) {
       const url = missing[next++]!;
-      const result = await fetchTo(url, join(CACHE_DIR, hostedName(url)), until);
+      const host = new URL(url).hostname;
+      const result = refused.has(host) ? `waiting after 429 ${host}` : await fetchTo(url, join(CACHE_DIR, hostedName(url)), until);
+      if (result === `429 ${host}`) refused.add(host);
       if (result === "ok") fetched++;
       else why.set(result, (why.get(result) ?? 0) + 1);
     }
