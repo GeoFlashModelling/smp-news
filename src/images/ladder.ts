@@ -79,7 +79,7 @@ const TOPICS: Topic[] = [
   { subject: "Energy", words: /\b(energy|electricity|power (prices|bills?|grid|stations?|network)|renewables?|solar|wind farms?|batter(y|ies)|hydrogen|transmission lines?|blackouts?|nuclear (power|energy|plants?|reactors?))\b/i, categories: ["Electricity pylons", "Wind farms in Australia", "Solar panels"], looks: "a photo of power lines, wind turbines or solar panels" },
   { subject: "Oil and gas", words: /\b(oil|petrol|fuel|OPEC|crude|LNG|gas (prices|supply|field|project))\b/i, categories: ["Oil refineries"], looks: "a photo of an oil refinery" },
   { subject: "Farming", words: /\b(farm(s|ers?|ing)?|agricultur(e|al)|ag|crops?|harvest|livestock|cattle|sheep|wheat|grain|dairy|graziers?|biosecurity)\b/i, categories: ["Agriculture in Australia", "Farms in Australia", "Wheat fields"], looks: "a photo of farmland" },
-  { subject: "Climate", words: /\b(climate|emissions|carbon|net zero|global warming|COP\d*)\b/i, categories: ["Solar panels", "Wind farms in Australia"], looks: "a photo of solar panels or wind turbines" },
+  { subject: "Climate", words: /\b(climate|emissions|carbon|net zero|global warming|COP\d*)\b/i, categories: ["Photovoltaic power stations", "Wind turbines in Australia", "Wind farms in Australia"], looks: "a photo of solar panels or wind turbines" },
   { subject: "Earthquake", words: /\b(earthquakes?|quakes?|tremors?|seismic|aftershocks?|tsunamis?)\b/i, categories: ["Seismometers", "Seismographs"], looks: "a photo of a seismometer or a seismograph" },
   { subject: "Bushfire", words: /\b(bush ?fires?|wildfires?|grass fires?|fire danger|fire ban|blazes?|firefighters?|backburning)\b/i, categories: ["2019–20 Australian bushfire season", "Bushfires in New South Wales", "Bushfires in Australia"], looks: "a photo of a bushfire" },
   { subject: "Flood", words: /\b(floods?|flooding|flash flood|floodwaters?)\b/i, categories: ["Floods in Australia"], looks: "a photo of a flood" },
@@ -360,6 +360,20 @@ async function listCategory(category: string, cache: ImageCache): Promise<Listin
   }
 }
 
+/**
+ * A file named for an event: a protest, a ceremony, a vigil, flags at half-mast, a team on the steps, a burnt-out
+ * building. Beside another story it says something happened that did not (22 Nov 2026: an MP's cancer leave showed
+ * Parliament flying Norway's flag in solidarity; the NZ Parliament pool also held an occupation, a proclamation and
+ * a protest). A pool whose own subject is the event keeps it.
+ */
+const EVENT_TITLE =
+  /\b(protests?|protesters?|demonstrations?|rall(y|ies)|occupation|riots?|internet blackout|vigils?|funerals?|half[- ]mast|proclamation|ceremon(y|ies)|coronation|inaugurations?|solidarity|squad|burnt out|fire damage|war in|security patrol)\b/i;
+
+export function shotAtEvent(title: string, pool: Pool): boolean {
+  const event = title.replace(/_/g, " ").match(EVENT_TITLE)?.[0];
+  return event !== undefined && !new RegExp(`\\b${event}\\b`, "i").test(`${pool.subject} ${pool.looks}`);
+}
+
 /** A pool's photos: free, landscape JPEGs from its categories (and their first subcategories when few). */
 export async function poolPhotos(pool: Pool, cache: ImageCache): Promise<Photo[]> {
   const files: string[] = [];
@@ -375,7 +389,7 @@ export async function poolPhotos(pool: Pool, cache: ImageCache): Promise<Photo[]
   return unique.flatMap((f) => {
     const photo = found.get(f);
     if (!photo || photo.width < SHOW_WIDTH) return [];
-    if ((photo.taken ?? OLDEST_YEAR) < OLDEST_YEAR || OLD_TITLE.test(f)) return [];
+    if ((photo.taken ?? OLDEST_YEAR) < OLDEST_YEAR || OLD_TITLE.test(f) || shotAtEvent(f, pool)) return [];
     const ratio = photo.width / photo.height;
     if (ratio < NARROWEST || ratio > WIDEST) return [];
     return [{ ...photo, subject: pool.subject, title: f.replace(/\.\w+$/, ""), standIn: true, related: true }];
@@ -401,7 +415,7 @@ function savedPools(): Promise<Record<string, Photo[]>> {
 /** A pool's photos, and whether CLIP has checked them already (true for the saved pools). */
 export async function poolChoices(pool: Pool, cache: ImageCache): Promise<{ photos: Photo[]; checked: boolean }> {
   const fixed = (await savedPools())[poolKey(pool)];
-  if (fixed) return { photos: fixed.map((p) => ({ ...p, subject: pool.subject })), checked: true };
+  if (fixed) return { photos: fixed.filter((p) => !shotAtEvent(p.title ?? "", pool)).map((p) => ({ ...p, subject: pool.subject })), checked: true };
   return { photos: await poolPhotos(pool, cache), checked: false };
 }
 

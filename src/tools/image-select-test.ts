@@ -12,7 +12,7 @@ import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSea
 import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
 import { ImageCache } from "../images/cache.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
-import { abroadAll, abroadOf, ladderPools, locatedIn, topicsOf } from "../images/ladder.js";
+import { abroadAll, abroadOf, ladderPools, locatedIn, shotAtEvent, topicsOf } from "../images/ladder.js";
 import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
 import { hostedName } from "../site/host-photos.js";
@@ -733,6 +733,14 @@ await check("picture machines' work merges: each story's photo from its own mach
   assert.deepEqual(Object.keys(merged.holding), ["bbb"]);
   assert.equal(merged.proven["kerch bridge"], undefined);
   assert.deepEqual(merged.rejected["kerch bridge"], [fileKey(bridge.src)]);
+});
+
+await check("a pool photo named for an event (a vigil, flags at half-mast) is never offered, unless the pool is that event", () => {
+  const parliament = { subject: "New Zealand Parliament", categories: [], looks: "a photo of New Zealand's Parliament" };
+  assert.ok(shotAtEvent("New Zealand-Norway Solidarity", parliament));
+  assert.ok(shotAtEvent("New_Zealand_Parliament_buildings_with_flags_at_half-mast", parliament));
+  assert.ok(!shotAtEvent("Beehive and Parliament House at night", parliament));
+  assert.ok(!shotAtEvent("Climate rally in Sydney", { subject: "Rally", categories: [], looks: "a photo of a rally" }));
 });
 
 await check("a country is never matched to a historical state, nor a surname to an obscure thing sharing it", async () => {
