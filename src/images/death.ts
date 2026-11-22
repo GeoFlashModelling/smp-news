@@ -19,7 +19,7 @@ const MEDICAL: { match: RegExp; files: string[]; caption: string }[] = [
 
 /** "Man dead, another arrested", "Arrest after man's death", "One person killed in crash", "Woman found dead". */
 const SOMEONE_DIED =
-  /\b(man|woman|men|women|boy|girl|teen(ager)?s?|person|people|child(ren)?|baby|toddler|driver|rider|motorcyclist|cyclist|pedestrian|worker|swimmer|surfer|hiker|patient|resident|inmate)('s)?\b[^.;:]{0,30}\b(dead|dies|died|killed|death)\b|\bfound dead\b|\bfatal(ly)?\b|\bdeath of (a|an) \w+/i;
+  /\b(man|woman|men|women|boy|girl|teen(ager)?s?|person|people|child(ren)?|baby|toddler|driver|rider|motorcyclist|cyclist|pedestrian|worker|swimmer|surfer|hiker|patient|resident|inmate|competitor|racer|jockey|climber|skier|diver|pilot|spectator|bushwalker|camper|fisherman|angler)('s)?\b[^.;:]{0,30}\b(dead|dies|died|killed|death)\b|\bfound dead\b|\bfatal(ly)?\b|\bdeath of (a|an) \w+/i;
 /** Court stories keep their courthouse photo: an ambulance next to a trial would look like the scene. */
 const COURT_CASE = /\b(trial|court|accused|charged|sentenced|jury|guilty|pleads?|inquest|coroner)\b/i;
 

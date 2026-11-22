@@ -13,7 +13,10 @@ import { ImageCache } from "../images/cache.js";
 import { clipStats } from "../images/clip.js";
 import type { Photo } from "../images/wikimedia.js";
 
-const KEEP = 40;
+/** A busy topic's stories each hold a file while they run: 26 data-centre photos ran out on 22 Nov 2026. */
+const KEEP = 60;
+/** Files listed per pool before CLIP looks: about half are kept. */
+const LISTED = 160;
 const BATCH = 8;
 const CACHE_FILE = ".cache/build-pools-cache.json";
 const GALLERY = ".cache/photo-pools.html";
@@ -33,7 +36,7 @@ async function main(): Promise<void> {
   for (const pool of all) {
     const key = poolKey(pool);
     if (only.size && !only.has(pool.subject)) continue;
-    const photos = await poolPhotos(pool, cache);
+    const photos = await poolPhotos(pool, cache, LISTED);
     const kept: Photo[] = [];
     const failedBefore = Object.values(clipStats.failed).reduce((a, b) => a + b, 0);
     for (let i = 0; i < photos.length && kept.length < KEEP; i += BATCH) {

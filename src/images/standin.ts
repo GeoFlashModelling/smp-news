@@ -63,12 +63,19 @@ export function medicalTrial(story: Story): boolean {
  * of one headline count once.
  */
 const CRIME_SHARE = 1 / 3;
+/** "Police fining more drivers for seatbelt offences", "WA Police issue warning to teens": police at work, no crime. */
+const ENFORCEMENT = /\b(fin(e|es|ed|ing)|warn(s|ed|ing|ings)?|blitz|crackdown|campaign|recruit(s|ed|ing|ment)?|road safety|demerit points?|seat ?belts?|speeding)\b/i;
+
+function namesCrime(title: string): boolean {
+  if (!CRIME.test(title)) return false;
+  return CRIME.test(title.replace(/\bpolice\b/gi, "")) || !ENFORCEMENT.test(title);
+}
 
 export function isCrimeStory(story: Story, legal: boolean): boolean {
   if (violentDeath(story)) return true;
   const court = medicalTrial(story) ? COURT_TITLE_NOT_TRIAL : COURT_TITLE;
   const titles = [...new Set(story.items.map((i) => i.title.trim().toLowerCase()))];
-  const named = titles.filter((t) => CRIME.test(t) || (legal && court.test(t))).length;
+  const named = titles.filter((t) => namesCrime(t) || (legal && court.test(t))).length;
   return named > 0 && named >= titles.length * CRIME_SHARE;
 }
 

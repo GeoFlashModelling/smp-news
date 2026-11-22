@@ -10,6 +10,7 @@
  *   npm run diag -- pair "<a>" "<b>" …             embedding similarity of each pair of headlines
  *   npm run diag -- pool <regex>                   files in the saved pools whose key matches
  *   npm run diag -- unfit                          saved-pool files the title filters drop
+ *   npm run diag -- pool-use <run>                 how many of each saved pool's files are held or shown once
  *   npm run diag -- held-stale <run>               held related photos their saved pool no longer offers
  *   npm run diag -- dump-sections <run> <out.json> every story's section, keyed by its reports, with this computer's code
  *   npm run diag -- dump-flags <run> <out.json>    every story's section, legal and crime flags, police force, topics
@@ -28,8 +29,8 @@ import { isLegalRisk } from "../ai/legal-risk.js";
 import { summarisable } from "../ai/summarise.js";
 import { loadSources } from "../config/sources.js";
 import { ImageCache } from "../images/cache.js";
-import { fixedPools, ladderPools, poolChoices, shotAtEvent, stillInPool, topicsOf, unfitTitle, POOL_FILE, type Pool } from "../images/ladder.js";
-import { fileKey, openLibrary, type Holding } from "../images/library.js";
+import { fixedPools, ladderPools, poolChoices, poolKey, shotAtEvent, stillInPool, topicsOf, unfitTitle, POOL_FILE, type Pool } from "../images/ladder.js";
+import { fileKey, openLibrary, type Holding, type PhotoLibrary } from "../images/library.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
 import { storyEntities } from "../images/wikidata.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -217,6 +218,31 @@ async function heldStale(run: string) {
   console.log(`held related ${related}, no longer in their pool ${stale}, pool not a fixed topic ${unknown}`);
 }
 
+async function poolUse(run: string) {
+  const folder = await runFolder(run);
+  const saved = await savedPools();
+  const libs: PhotoLibrary[] = [];
+  for (const top of await readdir(folder, { withFileTypes: true })) {
+    if (!top.isDirectory() || !top.name.startsWith("pictures")) continue;
+    for (const shard of await readdir(join(folder, top.name), { withFileTypes: true })) {
+      if (shard.isDirectory() && shard.name.startsWith("shard-")) libs.push(await openLibrary(join(folder, top.name, shard.name, "photo-library.json")));
+    }
+  }
+  const rows = fixedPools().flatMap((p) => {
+    const files = new Set((saved[poolKey(p)] ?? []).map((photo) => fileKey(photo.src)));
+    if (!files.size) return [];
+    const taken = new Set<string>();
+    for (const lib of libs) {
+      for (const held of Object.values(lib.holding)) if (held.subject === p.subject && files.has(fileKey(held.photo.src))) taken.add(fileKey(held.photo.src));
+      for (const file of lib.once[p.subject.toLowerCase()] ?? []) if (files.has(fileKey(file))) taken.add(fileKey(file));
+    }
+    return [{ subject: p.subject, size: files.size, taken: taken.size }];
+  });
+  rows.sort((a, b) => b.taken / b.size - a.taken / a.size);
+  console.log("taken / size  pool  (held by a story or shown once; a full pool gives later stories nothing)");
+  for (const r of rows.filter((r) => r.taken)) console.log(`${String(r.taken).padStart(5)} / ${String(r.size).padEnd(4)} ${r.subject}`);
+}
+
 async function dumpSections(run: string, out: string) {
   const { now, items } = await edition(run);
   const stories = await regrouped(items, now);
@@ -275,6 +301,7 @@ const commands: Record<string, () => Promise<void>> = {
   pair: () => pair(args),
   pool: () => pool(need(args[0], "pool <regex>")),
   unfit: () => unfit(),
+  "pool-use": () => poolUse(need(args[0], "pool-use <run>")),
   "held-stale": () => heldStale(need(args[0], "held-stale <run>")),
   "dump-sections": () => dumpSections(need(args[0], "dump-sections <run> <out.json>"), need(args[1], "dump-sections <run> <out.json>")),
   "dump-flags": () => dumpFlags(need(args[0], "dump-flags <run> <out.json>"), need(args[1], "dump-flags <run> <out.json>")),

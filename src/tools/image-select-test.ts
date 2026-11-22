@@ -16,7 +16,7 @@ import { abroadAll, abroadOf, ladderPools, locatedIn, shotAtEvent, stillInPool, 
 import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
 import { hostedName } from "../site/host-photos.js";
-import { medicalPhoto } from "../images/death.js";
+import { isDeathStory, medicalPhoto } from "../images/death.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
 import { stripBoilerplate, type Item } from "../lib/normalise.js";
@@ -369,6 +369,31 @@ await check("a fire in a building is not a bushfire; the Moon is astronomy, not 
   assert.ok(subjects(["Blaze threatens homes as firefighters battle bushfire near Perth"]).includes("Bushfire"));
   assert.equal(subjects(["Don't turn the moon into the Wild West, scientists warn", "Scientists turn Moon dust into LEGO-like bricks for future lunar bases"])[0], "Astronomy");
   assert.ok(!subjects(["Bruno Mars announces Australian tour"]).includes("Astronomy"));
+});
+
+await check("each animal has its own pool; police fines, side hustles and motorsport deaths find theirs (22 Nov 2026)", () => {
+  const subjects = (titles: string[]) => topicsOf(reports(titles)).map((t) => t.subject);
+  const whale = subjects(["Whale carcass at Preston Beach triggers warning to the public"]);
+  assert.equal(whale[0], "Whales");
+  assert.ok(!whale.includes("Wildlife"));
+  assert.ok(!subjects(["Wallabies defeat Wales in Cardiff test"]).includes("Kangaroos"));
+  assert.equal(subjects(["Troubled barramundi hatchery releases first fish in years"])[0], "Fish and fishing");
+  assert.ok(!subjects(["Mark Fisher named new Socceroos assistant"]).includes("Fish and fishing"));
+  assert.ok(!subjects(["Roos welcome timely test before Grand Final as Fish call looms for Swans"]).includes("Fish and fishing"));
+  assert.ok(!subjects(["Forest & Bird, NZDF cyber attacks likely unrelated, expert says"]).includes("Birds"));
+  assert.ok(subjects(["Third penguin death in a week deepens concern of bird flu"]).includes("Birds"));
+  assert.ok(subjects(["Fishing ban extended along Gold Coast"]).includes("Fish and fishing"));
+  assert.equal(subjects(["Endangered species list grows by 40 animals"])[0], "Wildlife");
+  assert.ok(subjects(["'Picking up anything': Aussies turning to unusual side hustles amid financial squeeze"]).includes("Work"));
+  assert.ok(subjects(["Competitor killed, another injured in Whanganui motorsport crash"]).includes("Motor racing"));
+  assert.ok(isDeathStory(reports(["Competitor killed, another injured in Whanganui motorsport crash", "Whanganui hill climb crash: Competitor dies, another seriously injured"])));
+  const story = (titles: string[], section: string) => ({ ...reports(titles), section }) as Story;
+  const fines = story(["Police fining more drivers in this state for seatbelt offences"], "local-tas");
+  assert.ok(!isCrimeStory(fines, true));
+  assert.ok(subjects(["Police fining more drivers in this state for seatbelt offences"]).includes("Roads"));
+  assert.ok(!isCrimeStory(story(["WA Police issue warning to 8000 teens heading south for Leavers"], "local-wa"), false));
+  assert.ok(isCrimeStory(story(["Police arrest man after Perth stabbing"], "local-wa"), false));
+  assert.ok(isCrimeStory(story(["Police hunt driver after fatal hit-and-run in Logan"], "local-qld"), false));
 });
 
 await check("Premier League is football, not politics; a navy ship is not shown on a war abroad", () => {
