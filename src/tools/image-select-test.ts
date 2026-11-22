@@ -137,6 +137,13 @@ await check("a story with no photo of its own takes its topic, then its place; a
   assert.notEqual(first(["Presumed Innocent, the Test series and the new season of footy"], "sport"), "Television");
   const trial = story(["First Human Trial to Slash Bad Cholesterol by 50% With One Injection of CRISPR Gene-Editing Therapy"], "feel-good");
   assert.ok(!isCrimeStory(trial, true));
+  // The headline names the disease, the description says "clinical trial": a treatment trial, not a court.
+  const mnd = story(["Farmer hopes MND trial could give her more time with family"], "local-qld");
+  mnd.items[0]!.summary = "A Queensland farmer recently diagnosed with MND hopes to take part in a clinical trial aimed at halting the disease.";
+  assert.ok(!isCrimeStory(mnd, true));
+  assert.ok(!ladderPools(mnd, [], false).some((p) => p.subject.startsWith("Courts")));
+  assert.ok(isCrimeStory(story(["Accused killer's trial begins in Brisbane"], "local-qld"), true));
+  assert.ok(isCrimeStory(story(["Nurse goes on trial over patient deaths"], "local-nsw"), true));
   assert.ok(!ladderPools(trial, [], false).some((p) => p.subject.startsWith("Courts")));
   assert.ok(!isCrimeStory(story(["Jason Scott and the High Heat Are the Cool, If Raunchy, Band Americana Music Needs"], "entertainment"), true));
   assert.ok(isCrimeStory(story(["NSW gynaecologist sentenced to 16 years"], "local-nsw"), true));

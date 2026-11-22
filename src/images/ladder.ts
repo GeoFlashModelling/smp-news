@@ -4,7 +4,7 @@ import type { Story } from "../lib/stories.js";
 import type { ImageCache } from "./cache.js";
 import { photoScores } from "./clip.js";
 import { violentDeath } from "./death.js";
-import { policeOf } from "./standin.js";
+import { medicalTrial, policeOf } from "./standin.js";
 import { isBroad, type Entity } from "./wikidata.js";
 import { findFiles, notAPhotoFile, type Photo } from "./wikimedia.js";
 
@@ -116,6 +116,7 @@ const NATIONAL = /\b(Australia-wide|nationwide|across (the )?(country|nation|Aus
  * Australian story somewhere else. A story elsewhere gets no court.
  */
 const COURT_WORDS = /\b(courts?|courthouses?|judges?|(?<!(clinical|human|drug|medical|vaccine|field) )trials?|inquests?|coroners?|lawsuits?|sued|suing|tribunal|jury|class action|magistrates?|convict(ed|ion)|sentenced|pleaded guilty|acquitted)\b/i;
+const COURT_WORDS_NOT_TRIAL = new RegExp(COURT_WORDS.source.replace(/\|\(\?<!.*?\) \)trials\?/, ""), "i");
 const COURTS: Record<string, { subject: string; categories: string[] }> = {
   WA: { subject: "Courts, Western Australia", categories: ["Court houses in Western Australia"] },
   NSW: { subject: "Courts, New South Wales", categories: ["Court houses in New South Wales"] },
@@ -219,7 +220,8 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
   const places = entities.filter((e) => e.kind === "place").sort((a, b) => b.mentions - a.mentions);
   const region = policeOf(story);
   const politics = crime ? null : politicsPool(story, region);
-  const court = region && COURTS[region] && (crime || lines.some((l) => COURT_WORDS.test(l))) ? courtPool(COURTS[region]!) : null;
+  const courtWords = medicalTrial(story) ? COURT_WORDS_NOT_TRIAL : COURT_WORDS;
+  const court = region && COURTS[region] && (crime || lines.some((l) => courtWords.test(l))) ? courtPool(COURTS[region]!) : null;
   const violent = crime && (violentDeath(story) || lines.some((l) => VIOLENT.test(l)));
   const topics = topicsOf(story).filter((t) => !violent || !NOT_FOR_VIOLENCE.has(t.subject)).map(topicPool);
   const home = lines.some((l) => NATIONAL.test(l)) && !places.length ? "AU" : region;

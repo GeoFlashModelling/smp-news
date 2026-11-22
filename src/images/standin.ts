@@ -45,8 +45,21 @@ const POLICE_LEAD = 0.04;
  */
 const COURT_TITLE = /\b(court|tribunal|judge|jury|accused|alleged(ly)?|guilty|convicted|sentenced|jailed|prison|bail|inquest|coroner|custody|(?<!(clinical|human|drug|medical|vaccine|field) )trial)\b/i;
 
+const COURT_TITLE_NOT_TRIAL = new RegExp(COURT_TITLE.source.replace(/\|\(\?<!.*\) \)trial/, ""), "i");
+/**
+ * "Farmer hopes MND trial could give her more time": a trial of a treatment, said in any report's headline or
+ * description ("…a clinical trial aimed at halting the disease"), is not a court trial.
+ */
+const MEDICAL_TRIAL =
+  /\b(clinical|medical|drug|vaccine|human|field|treatment|therapy|therapies|cancer|dementia|disease|MND|motor neurone|Parkinson's|Alzheimer's|diabetes|stroke)\b[^.]{0,40}\btrials?\b|\btrials?\b[^.]{0,30}\b(of|for) (a |an |the |new )?(drug|treatment|vaccine|therapy|medicine)/i;
+
+export function medicalTrial(story: Story): boolean {
+  return story.items.some((i) => MEDICAL_TRIAL.test(i.title) || MEDICAL_TRIAL.test(i.summary.slice(0, 400)));
+}
+
 export function isCrimeStory(story: Story, legal: boolean): boolean {
-  return violentDeath(story) || story.items.some((i) => CRIME.test(i.title) || (legal && COURT_TITLE.test(i.title)));
+  const court = medicalTrial(story) ? COURT_TITLE_NOT_TRIAL : COURT_TITLE;
+  return violentDeath(story) || story.items.some((i) => CRIME.test(i.title) || (legal && court.test(i.title)));
 }
 
 /**
