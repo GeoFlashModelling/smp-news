@@ -24,7 +24,7 @@ import {
 } from "./library.js";
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { clipStats, photoScores } from "./clip.js";
-import { isCrimeStory, isPoliceStandIn, looksLikePolice, policePhotos, storyOrder } from "./standin.js";
+import { isCrimeStory, isPoliceStandIn, looksLikePolice, policeOf, policePhotos, storyOrder } from "./standin.js";
 import { ladderPools, poolChoices, showsPool, stillInPool } from "./ladder.js";
 import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
@@ -616,6 +616,12 @@ async function morePhotos(hint: string, legal: boolean, cache: ImageCache, budge
   return photos;
 }
 
+/** A medical row's files in the order a death story tries them: its own region's first (a WA crash, a WA ambulance). */
+export function medicalOrder(story: Story, row: { files: string[]; region?: Record<string, string[]> }): string[] {
+  const own = row.region?.[policeOf(story) ?? ""] ?? [];
+  return [...storyOrder(story.id, own, (f) => f), ...storyOrder(story.id, row.files.filter((f) => !own.includes(f)), (f) => f)];
+}
+
 async function quietDeath(
   story: Story,
   lib: PhotoLibrary,
@@ -643,7 +649,7 @@ async function quietDeath(
   }
   const row = medicalPhoto(story);
   const found = await findFiles(new Map(row.files.map((file) => [file, row.caption])), cache);
-  for (const file of storyOrder(story.id, row.files, (f) => f)) {
+  for (const file of medicalOrder(story, row)) {
     const photo = found.get(file);
     if (photo && !used.has(fileKey(photo.src)) && !isRejected(lib, "*", photo.src)) return { photo, kind: "medical", subject: row.caption };
   }

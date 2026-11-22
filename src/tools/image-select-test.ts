@@ -8,7 +8,7 @@ import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
 import { blocked, canStore, emptyLibrary, fileKey, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
-import { deathRoute, gatherCandidates, heldGrew, namedEnough, policeOutgrown, realPhoto, safeSearches } from "../images/select.js";
+import { deathRoute, gatherCandidates, heldGrew, medicalOrder, namedEnough, policeOutgrown, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
 import { ImageCache } from "../images/cache.js";
 import { isCrimeStory, isPoliceStandIn, policeOf } from "../images/standin.js";
@@ -304,6 +304,22 @@ await check("a hosted photo keeps one file name per address, with its own extens
 
 await check("two quiet deaths on one machine each get a medical photo", () => {
   assert.ok(medicalPhoto(reports(["Veteran NSW politician Fred Nile dies at 92"])).files.length >= 2);
+});
+
+await check("two crash deaths each get an ambulance, their own region's first (22 Nov 2026)", () => {
+  const nz = { ...reports(["Competitor killed, another injured in Whanganui motorsport crash"]), section: "new-zealand" } as Story;
+  const wa = { ...reports(["Woman, 55, dies after car collides with road train on Albany Highway in WA"]), section: "local-wa" } as Story;
+  const row = medicalPhoto(wa);
+  assert.ok(row.files.length >= 4);
+  assert.equal(medicalPhoto(nz).caption, row.caption);
+  const [nzFirst] = medicalOrder(nz, row);
+  const [waFirst] = medicalOrder(wa, row);
+  assert.ok(row.region?.NZ?.includes(nzFirst!));
+  assert.ok(row.region?.WA?.includes(waFirst!));
+  assert.notEqual(nzFirst, waFirst);
+  assert.equal(new Set(medicalOrder(wa, row)).size, row.files.length);
+  assert.equal(medicalPhoto(reports(["3yo boy dies after being hit by car at holiday park in Bateau Bay, NSW"])).caption, row.caption);
+  assert.equal(medicalPhoto(reports(["Veteran NSW politician Fred Nile dies at 92"])).caption, "a stethoscope");
 });
 
 await check("airlifted to hospital is an accident, not Health", () => {

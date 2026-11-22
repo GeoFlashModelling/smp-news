@@ -7,11 +7,19 @@ const MOURNED = /\b[Mm]ourn(s|ed|ing)?\s+(?:[Tt]he\s+)?(?:[Dd]eath|[Ll]oss|[Pp]a
 
 /**
  * Medical photos for death stories, by cause; the last one is the default. Checked by eye: no people. A file is
- * shown once per edition, so the default has several: two deaths on one picture machine (Fred Nile and Peter Fluck,
- * 22 Nov 2026) left the second with none.
+ * shown once per edition, so every row needs several: two deaths on one picture machine (Fred Nile and Peter Fluck,
+ * 22 Nov 2026) left the second with none, and so did two crash deaths with one ambulance (Whanganui and Cranbrook):
+ * the publish run gives the files out again across all stories. A row's `region` files (keyed like `policeOf`) come first.
  */
-const MEDICAL: { match: RegExp; files: string[]; caption: string }[] = [
-  { match: /\binjur(y|ies|ed)\b|\bfall\b|\bfell\b|\bcrash(ed)?\b|\baccident\b|\bcollision\b|\bdrown(s|ed|ing)?\b|\bstruck\b/i, files: ["2017 Mercedes-Benz Sprinter (W 906) 313 CDI MWB van, St John Ambulance (2017-12-09).jpg"], caption: "a St John ambulance" },
+const AMBULANCE = {
+  WA: ["2017 Mercedes-Benz Sprinter (W 906) 313 CDI MWB van, St John Ambulance (2017-12-09).jpg"],
+  NZ: ["2022 Hato Hone St John New Zealand Ambulance.jpg", "Wellington Free Ambulance 430.jpg"],
+  QLD: ["QAS Bariatric Ambulance.jpg"],
+  VIC: ["Ambulance Victoria Mercedes Benz Sprinter ambulance.jpg"],
+  SA: ["SA Ambulance Service - Mercedes-Benz Sprinter (14260842401).jpg", "Adelaide ambulance.jpg"],
+};
+const MEDICAL: { match: RegExp; files: string[]; caption: string; region?: Record<string, string[]> }[] = [
+  { match: /\binjur(y|ies|ed)\b|\bfall\b|\bfell\b|\bcrash(ed)?\b|\baccident\b|\bcollision\b|\bcollid(e|es|ed|ing)\b|\b(hit|run over) by (a |an )?(car|ute|truck|vehicle|train|bus)\b|\bdrown(s|ed|ing)?\b|\bstruck\b/i, files: Object.values(AMBULANCE).flat(), caption: "an ambulance", region: AMBULANCE },
   { match: /\bcancer\b|\btumou?r\b|\bleuka?emia\b|\blymphoma\b|\bmelanoma\b/i, files: ["Linear Accelerator - Elekta Compact model.jpg"], caption: "a radiotherapy machine" },
   { match: /\bheart\b|\bcardiac\b|\bstroke\b/i, files: ["Vital signs monitor display.jpg"], caption: "a hospital vital signs monitor" },
   { match: /./, files: ["Stethoscope-2.jpg", "Black Stethoscope.jpg", "2023 Stetoskop.jpg", "Doctors stethoscope 1.jpg"], caption: "a stethoscope" },
@@ -85,7 +93,7 @@ export function confirmedPerson(story: Story, description: string, now: Date): b
 }
 
 /** The medical photo for a death story, by the cause its reports give. */
-export function medicalPhoto(story: Story): { files: string[]; caption: string } {
+export function medicalPhoto(story: Story): { files: string[]; caption: string; region?: Record<string, string[]> } {
   const text = story.items.slice(0, 5).map((i) => `${i.title} ${i.summary}`).join(" ");
   return MEDICAL.find((m) => m.match.test(text))!;
 }
