@@ -8,7 +8,7 @@ import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
 import { blocked, canStore, emptyLibrary, fileKey, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
-import { deathRoute, gatherCandidates, realPhoto, safeSearches } from "../images/select.js";
+import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
 import { ladderPools, topicsOf } from "../images/ladder.js";
@@ -227,6 +227,28 @@ await check("names are whole runs of capitalised words, without titles, possessi
   ]);
   for (const name of ["Castle Towers", "Glenn Taylor", "Kodah Edwards", "Archie Van Dyk", "SA Health"]) assert.ok(names.has(name), name);
   for (const name of ["Teen", "Dr Glenn Taylor", "Kodah Edwards and Archie Van Dyk", "Health"]) assert.ok(!names.has(name), name);
+});
+
+await check("a sentence full of names is not Title Case; a real Title Case headline still is", () => {
+  const sentence = namesIn(["Bo Derek and John Corbett adopted Gene Hackman's dog after his death"]);
+  for (const name of ["Bo Derek", "John Corbett", "Gene Hackman"]) assert.ok(sentence.has(name), name);
+  assert.ok(namesIn(["Prime Minister Anthony Albanese meets with President Xi in China"]).has("Anthony Albanese"));
+  // Title Case names count only when another headline uses the word mid-sentence.
+  assert.equal(namesIn(["Kaitlan Collins Notes Real Time Absence Was Due To White House Press Conference"]).has("Real Time Absence"), false);
+});
+
+await check("a person named in a one-report story's headline may be shown; otherwise two reports must name them", () => {
+  const person = { name: "Annie Lennox", mentions: 1 } as Parameters<typeof namedEnough>[0];
+  assert.ok(namedEnough(person, reports(["In 1992, Annie Lennox blew David Bowie away while rehearsing"])));
+  assert.equal(namedEnough(person, reports(["Annie Lennox rehearses", "Queen tribute concert remembered"])), false);
+  assert.ok(namedEnough({ ...person, mentions: 2 }, reports(["Annie Lennox rehearses", "Annie Lennox and Bowie"])));
+});
+
+await check("a fallback photo held before report counts were kept gets its one retry", () => {
+  const story = reports(["One", "Two"]);
+  assert.ok(heldGrew({}, story));
+  assert.ok(heldGrew({ reports: 1 }, story));
+  assert.equal(heldGrew({ reports: 2 }, story), false);
 });
 
 await check("the model only reads reports from outlets that allow AI use", () => {

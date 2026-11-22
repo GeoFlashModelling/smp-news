@@ -38,7 +38,7 @@ const LOGO_WIDTH = 200;
 /** Photos of one related pool CLIP looks at for a story before it tries the next pool. */
 const POOL_CHECKS = 4;
 /** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
-const PICKER = 6;
+const PICKER = 7;
 /** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
 const IN_FLIGHT = 2;
 
@@ -274,7 +274,7 @@ export async function selectPhotos(
       const held = lib.holding[story.id];
       // Owner, 21 Nov 2026: a photo, once found, stays while the story runs, so only new stories search. A front-page
       // story showing a related photo, police vehicle or logo tries once more for a real photo when it gains reports.
-      const grew = held?.reports !== undefined && story.items.length > held.reports;
+      const grew = held !== undefined && heldGrew(held, story);
       if (held?.photo.standIn && !(minutes > 0 && grew && front.has(story.id)) && !heldBlocked(lib, held.subject, held.photo, used)) {
         why(`${held.photo.related ? "related" : held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
         if (take(held.photo)) {
@@ -397,6 +397,16 @@ const PICKS_CHECKED = 2;
 const PEOPLE_OFFERED = 2;
 /** A person's portrait is offered when two reports, or the written headline, name them. */
 const PERSON_MENTIONS = 2;
+
+/** The story has gained reports since its photo was held; a photo held before counts were kept has its one retry. */
+export function heldGrew(held: { reports?: number }, story: Story): boolean {
+  return held.reports === undefined || story.items.length > held.reports;
+}
+
+/** Named often enough to offer their portrait; a story with one report has only its headline to name them. */
+export function namedEnough(person: Entity, story: Story): boolean {
+  return person.mentions >= Math.min(PERSON_MENTIONS, story.items.length);
+}
 /**
  * A named photo taken without the model's pick must match the story's first line at least this well (CLIP cosine).
  * Measured 21 Nov on 126 front-page stories: right subjects 0.21–0.33 (Bayer's own photo 0.19), wrong matches below
@@ -432,7 +442,7 @@ export function safeSearches(searches: string[], text: string, careful: boolean)
 
 /**
  * The photos of what the story names (`wikidata.ts`), in the order they are offered: things and places first, then
- * people named in two reports (not in a careful story), then whole states and countries last.
+ * people named in two reports or the only one (not in a careful story), then whole states and countries last.
  */
 export async function namedCandidates(
   story: Story,
@@ -443,7 +453,7 @@ export async function namedCandidates(
   const entities = await storyEntities(story, cache);
   const photos = await entityPhotos(entities, cache, now);
   const pick = (want: (e: Entity) => boolean) => entities.filter((e) => want(e) && photos.has(e));
-  const people = careful ? [] : pick((e) => e.kind === "person" && e.mentions >= PERSON_MENTIONS).slice(0, PEOPLE_OFFERED);
+  const people = careful ? [] : pick((e) => e.kind === "person" && namedEnough(e, story)).slice(0, PEOPLE_OFFERED);
   const broad = pick((e) => e.kind !== "person" && isBroad(e));
   const order = [...pick((e) => e.kind !== "person" && !isBroad(e)), ...people, ...broad];
   return { photos: new Map(order.map((e) => [e.name, photos.get(e)!])), broad: new Set(broad.map((e) => e.name)) };

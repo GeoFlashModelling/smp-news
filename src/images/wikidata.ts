@@ -91,9 +91,16 @@ const ROYAL_NAME = /^(King|Queen|Prince|Princess|Duke|Duchess) /;
 const DEMONYM = /(ian|ean|can|ese|ish|ic)$/;
 const DATE = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|tomorrow|yesterday)\b/i;
 
+/** Longer joining words some Title Case styles leave lower case ("Swims Through the Strait with Friends"). */
+const MINOR_WORDS = new Set("with from into onto over than that upon about after under near past till until when while what your their this then them they were have been more versus".split(" "));
+
+/**
+ * Title Case capitalises every ordinary word: one lower-case word ("adopted") makes it a sentence, however many
+ * names it holds ("Bo Derek and John Corbett adopted Gene Hackman's dog").
+ */
 function isTitleCase(words: string[]): boolean {
-  const long = words.slice(1).filter((w) => w.length >= 4);
-  return long.length >= 3 && long.filter((w) => /^\p{Lu}/u.test(w)).length >= 0.6 * long.length;
+  const long = words.slice(1).filter((w) => w.length >= 4 && /^\p{L}/u.test(w));
+  return long.length >= 3 && !long.some((w) => /^\p{Ll}/u.test(w) && !MINOR_WORDS.has(w));
 }
 
 interface Token {
