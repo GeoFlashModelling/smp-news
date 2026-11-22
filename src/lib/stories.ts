@@ -268,7 +268,10 @@ function pickSection(items: Item[], title = ""): Section {
   // A company story carried half by a business page and half by World or Australia was landing in the place
   // section (David Jones in Australia, an RBA rates note in World). When those labels are level, it is Business.
   const business = counts.get("business") ?? 0;
-  if ((best === "world" || best === "australia") && business > 0 && business === (counts.get(best) ?? 0)) best = "business";
+  // Australia and World level (the ABC files its features under both): a story that names only another country is World.
+  if (best === "australia" && (counts.get("world") ?? 0) === (counts.get("australia") ?? 0) && texts.every(abroad)) best = "world";
+  // Only between informative labels: the ABC's every-section feed ties Business with Australia on any story.
+  if (informative.length && (best === "world" || best === "australia") && business > 0 && business === (counts.get(best) ?? 0)) best = "business";
   return best;
 }
 
