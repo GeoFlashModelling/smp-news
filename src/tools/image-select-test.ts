@@ -8,7 +8,7 @@ import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
 import { blocked, canStore, emptyLibrary, fileKey, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
-import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSearches } from "../images/select.js";
+import { deathRoute, gatherCandidates, heldGrew, namedEnough, policeOutgrown, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
 import { ImageCache } from "../images/cache.js";
 import { isCrimeStory, isPoliceStandIn, policeOf } from "../images/standin.js";
@@ -386,7 +386,21 @@ await check("each animal has its own pool; police fines, side hustles and motors
   assert.equal(subjects(["Endangered species list grows by 40 animals"])[0], "Wildlife");
   assert.ok(subjects(["'Picking up anything': Aussies turning to unusual side hustles amid financial squeeze"]).includes("Work"));
   assert.ok(subjects(["Competitor killed, another injured in Whanganui motorsport crash"]).includes("Motor racing"));
-  assert.ok(isDeathStory(reports(["Competitor killed, another injured in Whanganui motorsport crash", "Whanganui hill climb crash: Competitor dies, another seriously injured"])));
+  const racer = reports(["Competitor killed, another injured in Whanganui motorsport crash", "Whanganui hill climb crash: Competitor dies, another seriously injured"]);
+  assert.ok(isDeathStory(racer));
+  // A police car held from before goes: a fresh pick takes the medical photo.
+  const nzPolice = photo({ src: "https://example/nz-police.jpg", subject: "New Zealand Police car", standIn: true });
+  assert.ok(policeOutgrown({ ...racer, section: "new-zealand" } as Story, nzPolice, false));
+  assert.ok(!policeOutgrown(reports(["Police arrest man after Perth stabbing"]), nzPolice, false));
+  // An alleged attack is a crime to search for, not a quiet death; a heart attack still is one.
+  const attack = reports([
+    "Man, 35, dies after striking glass window during arrest in Potts Point",
+    "Potts Point, NSW: Man killed after alleged break and enter attack in Sydney",
+    "NSW Police are investigating after a man died following an arrest attempt in Potts Point",
+  ]);
+  assert.equal(deathRoute(attack), "hints");
+  assert.ok(!policeOutgrown({ ...attack, section: "local-nsw" } as Story, nzPolice, false));
+  assert.equal(deathRoute(reports(["Man dies of heart attack while hiking in Blue Mountains"])), "quiet");
   const story = (titles: string[], section: string) => ({ ...reports(titles), section }) as Story;
   const fines = story(["Police fining more drivers in this state for seatbelt offences"], "local-tas");
   assert.ok(!isCrimeStory(fines, true));

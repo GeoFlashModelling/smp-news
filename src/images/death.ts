@@ -43,10 +43,18 @@ export function isDeathStory(story: Story): boolean {
  * "Tehran reported shooting down a drone": bringing down a drone, missile or aircraft is not a shooting.
  */
 const VIOLENT_DEATH = /\b(shootings?(?!\s+down?\b)|gunshots?|shot dead|stabbed|stabbing|murder(?:ed|s)?|homicides?)\b/i;
+/** Only for a death: "alleged" or "attack" alone also fit politics and war, so they never make a story a crime. */
+const ATTACK_DEATH = /\b(manslaughter|alleged(?:ly)?|bash(?:ed|ing)|assault(?:ed)?|(?<!\b(?:heart|asthma|panic|shark|dog|crocodile|croc|bear|snake) )attack(?:ed|s)?)\b/i;
+
+const deathText = (story: Story) => [shownHeadline(story), story.headline.title, ...story.items.slice(0, 5).map((i) => `${i.title} ${i.summary ?? ""}`)].join(" ");
 
 export function violentDeath(story: Story): boolean {
-  const text = [shownHeadline(story), story.headline.title, ...story.items.slice(0, 5).map((i) => `${i.title} ${i.summary ?? ""}`)].join(" ");
-  return VIOLENT_DEATH.test(text);
+  return VIOLENT_DEATH.test(deathText(story));
+}
+
+/** A death from an attack or alleged crime ("man killed after alleged break and enter attack"), not a quiet one. */
+export function attackDeath(story: Story): boolean {
+  return violentDeath(story) || ATTACK_DEATH.test(deathText(story));
 }
 
 const NAME = String.raw`\p{Lu}[\p{L}'’.-]+(?:\s+(?:de|van|von|da|del|bin|al|le|la)?\s*\p{Lu}[\p{L}'’.-]+){1,3}`;

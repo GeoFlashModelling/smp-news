@@ -11,7 +11,8 @@
  *   npm run diag -- pool <regex>                   files in the saved pools whose key matches
  *   npm run diag -- unfit                          saved-pool files the title filters drop
  *   npm run diag -- pool-use <run>                 how many of each saved pool's files are held or shown once
- *   npm run diag -- held-stale <run>               held related photos their saved pool no longer offers
+ *   npm run diag -- held-stale <run>               held related photos their saved pool no longer offers, and held
+ *                                                  police vehicles a fresh pick would not reach
  *   npm run diag -- dump-sections <run> <out.json> every story's section, keyed by its reports, with this computer's code
  *   npm run diag -- dump-flags <run> <out.json>    every story's section, legal and crime flags, police force, topics
  *   npm run diag -- dump-ladder <run> <out.json> [all]  each front-page (or every) story's ladder pools (slow the
@@ -31,7 +32,8 @@ import { loadSources } from "../config/sources.js";
 import { ImageCache } from "../images/cache.js";
 import { fixedPools, ladderPools, poolChoices, poolKey, shotAtEvent, stillInPool, topicsOf, unfitTitle, POOL_FILE, type Pool } from "../images/ladder.js";
 import { fileKey, openLibrary, type Holding, type PhotoLibrary } from "../images/library.js";
-import { isCrimeStory, policeOf } from "../images/standin.js";
+import { deathRoute, policeOutgrown } from "../images/select.js";
+import { isCrimeStory, isPoliceStandIn, policeOf } from "../images/standin.js";
 import { storyEntities } from "../images/wikidata.js";
 import type { Photo } from "../images/wikimedia.js";
 import { embedAllowed } from "../lib/embed.js";
@@ -202,9 +204,22 @@ async function heldStale(run: string) {
     for (const shard of await readdir(join(folder, top.name), { withFileTypes: true })) {
       if (!shard.isDirectory() || !shard.name.startsWith("shard-")) continue;
       const lib = await openLibrary(join(folder, top.name, shard.name, "photo-library.json"));
-      for (const [id, held] of Object.entries(lib.holding)) if (held.photo.related) holding.set(id, held);
+      for (const [id, held] of Object.entries(lib.holding)) if (held.photo.related || isPoliceStandIn(held.photo)) holding.set(id, held);
     }
   }
+  const { stories } = await edition(run);
+  let police = 0, outgrown = 0;
+  for (const s of stories) {
+    const held = holding.get(s.id);
+    if (!held || !isPoliceStandIn(held.photo)) continue;
+    holding.delete(s.id);
+    police++;
+    if (!policeOutgrown(s, held.photo, isLegalRisk(s.items))) continue;
+    outgrown++;
+    console.log(`${s.id}  ${held.subject.padEnd(26)} ${headOf(s).slice(0, 80)}`);
+  }
+  console.log(`held police vehicles ${police}, a fresh pick would not reach ${outgrown}`);
+  for (const [id, held] of holding) if (!held.photo.related) holding.delete(id);
   let stale = 0, unknown = 0;
   for (const [id, held] of holding) {
     const p = bySubject.get(held.subject);
@@ -266,10 +281,10 @@ async function dumpLadder(run: string, out: string, all: boolean) {
 
 async function dumpFlags(run: string, out: string) {
   const { stories } = await edition(run);
-  const rows: Record<string, { head: string; section: string; legal: boolean; crime: boolean; police: string | null; topics: string[] }> = {};
+  const rows: Record<string, { head: string; section: string; legal: boolean; crime: boolean; death: string; police: string | null; topics: string[] }> = {};
   for (const s of stories) {
     const legal = isLegalRisk(s.items);
-    rows[s.id] = { head: headOf(s), section: s.section, legal, crime: isCrimeStory(s, legal), police: policeOf(s), topics: topicsOf(s).map((t) => t.subject) };
+    rows[s.id] = { head: headOf(s), section: s.section, legal, crime: isCrimeStory(s, legal), death: deathRoute(s), police: policeOf(s), topics: topicsOf(s).map((t) => t.subject) };
   }
   await writeFile(out, JSON.stringify(rows));
   console.log(`${stories.length} stories written to ${out}`);

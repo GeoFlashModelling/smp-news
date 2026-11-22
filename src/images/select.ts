@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isLegalRisk } from "../ai/legal-risk.js";
 import type { Story } from "../lib/stories.js";
 import { ImageCache } from "./cache.js";
-import { confirmedPerson, deceasedName, isDeathStory, medicalPhoto, violentDeath } from "./death.js";
+import { attackDeath, confirmedPerson, deceasedName, isDeathStory, medicalPhoto, violentDeath } from "./death.js";
 import { PICTURE_MODEL, pickPhoto, pictureModel, pictureSearches, storyForModel, type PictureModel } from "./ollama.js";
 import { looker, lookedWrong, looksRight } from "./look.js";
 import { shotElsewhere } from "./place.js";
@@ -85,9 +85,14 @@ export interface PhotoCounts {
   related: number;
 }
 
-/** A quiet death can take a portrait or a medical photo. A shooting, stabbing or murder is searched like any other story. */
+/** A quiet death can take a portrait or a medical photo. A shooting, stabbing, murder or attack is searched like any other story. */
 export function deathRoute(story: Story): "quiet" | "hints" {
-  return isDeathStory(story) && !violentDeath(story) ? "quiet" : "hints";
+  return isDeathStory(story) && !attackDeath(story) ? "quiet" : "hints";
+}
+
+/** A held police vehicle goes once a rule change means a fresh pick would not reach it: no longer a crime, or now a quiet death. */
+export function policeOutgrown(story: Story, held: Photo, legal: boolean): boolean {
+  return isPoliceStandIn(held) && (!isCrimeStory(story, legal) || deathRoute(story) === "quiet");
 }
 
 function storyWords(story: Story): string {
@@ -278,10 +283,10 @@ export async function selectPhotos(
       // A related photo from a pool the story no longer reaches (a rule changed: "Premier League" is not politics) goes.
       // So does one its saved pool no longer offers (pruned, or named for an event).
       const heldPool = held?.photo.related === true ? ladderPools(story, await storyEntities(story, cache), isCrimeStory(story, legal)).find((p) => p.subject === held.subject) : undefined;
-      // A police vehicle on a story that is no longer a crime story (a rule changed: a video game's launch) goes too.
+      // A police vehicle goes too when a rule changed: a video game's launch is no crime, a racer's death takes the medical photo.
       const stale =
         (held?.photo.related === true && (!heldPool || (await stillInPool(heldPool, (src) => fileKey(src) === fileKey(held.photo.src))) === false)) ||
-        (held !== undefined && isPoliceStandIn(held.photo) && !isCrimeStory(story, legal));
+        (held !== undefined && policeOutgrown(story, held.photo, legal));
       if (held?.photo.standIn && !stale && !(minutes > 0 && grew && front.has(story.id)) && !heldBlocked(lib, held.subject, held.photo, used)) {
         why(`${held.photo.related ? "related" : held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
         if (take(held.photo)) {
