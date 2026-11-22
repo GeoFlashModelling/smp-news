@@ -87,13 +87,25 @@ function isTall(story: Story): boolean {
 const STORY_SIZES = "(min-width: 800px) 760px, 100vw";
 const LEAD_SIZES = "(min-width: 1120px) 1088px, 100vw";
 
+/** Photo addresses copied into the site (`host-photos.ts`), each with its path from the site root. */
+let hosted = new Map<string, string>();
+export function useHostedPhotos(map: Map<string, string>): void {
+  hosted = map;
+}
+/** The site's own copy of a photo when it has one, otherwise the photo's own address. */
+function photoUrl(url: string, root: string): string {
+  const local = hosted.get(url);
+  return local ? `${root}${local}` : url;
+}
+
 /** The story's picture: a free-licensed photo, or the section artwork (decorative, so no alt text). */
 function picture(story: Story, root: string, cls: string, eagerSizes?: string): string {
   const loading = eagerSizes ? `fetchpriority="high"` : `loading="lazy"`;
   const p = story.photo;
   if (!p) return `<img class="${cls}" src="${root}assets/sections/${story.section}.svg" alt="" width="640" height="360" ${loading} decoding="async">`;
-  const large = eagerSizes && p.large ? ` srcset="${esc(p.src)} 500w, ${esc(p.large)} 960w" sizes="${eagerSizes}"` : "";
-  return `<img class="${cls}${isTall(story) ? " portrait" : ""}${p.logo ? " logo" : ""}" src="${esc(p.src)}"${large} alt="${esc(p.subject)}" width="${p.width}" height="${p.height}" ${loading} decoding="async">`;
+  const src = photoUrl(p.src, root);
+  const large = eagerSizes && p.large ? ` srcset="${esc(src)} 500w, ${esc(photoUrl(p.large, root))} 960w" sizes="${eagerSizes}"` : "";
+  return `<img class="${cls}${isTall(story) ? " portrait" : ""}${p.logo ? " logo" : ""}" src="${esc(src)}"${large} alt="${esc(p.subject)}" width="${p.width}" height="${p.height}" ${loading} decoding="async">`;
 }
 
 /** Our neutral AI headline when the story has a checked summary, otherwise the most representative outlet headline. */
@@ -113,7 +125,7 @@ function storyCard(story: Story, root: string, showSection = true, label?: strin
   ${coverageBar(story)}${oneSidedNote(story)}
   <p class="meta">${story.independent < 2 ? `Only ${esc(story.headline.source.name)} so far` : `${plural(sources, "source")} · ${plural(story.independent, "independent owner")}`} · updated ${timeTag(story.last)}</p>`;
   return `<article class="card${lead ? " lead" : ""}">
-  <div class="pic${isTall(story) ? " tall" : ""}">${isTall(story) ? `<img class="pic-bg" src="${esc(story.photo!.src)}" alt="" aria-hidden="true" loading="lazy" decoding="async">` : ""}${withCredit(picture(story, root, "pic-img", lead ? LEAD_SIZES : undefined), story.photo)}</div>
+  <div class="pic${isTall(story) ? " tall" : ""}">${isTall(story) ? `<img class="pic-bg" src="${esc(photoUrl(story.photo!.src, root))}" alt="" aria-hidden="true" loading="lazy" decoding="async">` : ""}${withCredit(picture(story, root, "pic-img", lead ? LEAD_SIZES : undefined), story.photo)}</div>
   ${lead ? `<div class="lead-text">${text}</div>` : text}
 </article>`;
 }

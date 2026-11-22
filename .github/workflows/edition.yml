@@ -233,6 +233,12 @@ jobs:
           path: .cache/photo-library.json
           key: photo-library-${{ github.run_id }}
           restore-keys: photo-library-
+      # Copies of the shown photos, published with the site (src/site/host-photos.ts): each is fetched once.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/photo-files
+          key: photo-files-${{ github.run_id }}
+          restore-keys: photo-files-
       # Today's quiz and the questions used before, so the quiz stays the same all day and doesn't repeat.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

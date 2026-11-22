@@ -14,6 +14,7 @@ import { isCrimeStory, policeOf } from "../images/standin.js";
 import { abroadOf, ladderPools, locatedIn, topicsOf } from "../images/ladder.js";
 import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
+import { hostedName } from "../site/host-photos.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
 import type { Item } from "../lib/normalise.js";
@@ -216,6 +217,14 @@ await check("a story abroad with no other pool shows its one country, the Gaza S
   // Only as a last resort: a story with its own topic keeps it.
   const cricket = ladderPools(reports(["Cricket: England win the Ashes Test in London"]), [], false);
   assert.ok(!cricket.some((p) => p.subject === "London"), cricket.map((p) => p.subject).join(", "));
+});
+
+await check("a hosted photo keeps one file name per address, with its own extension", () => {
+  const url = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Perth.JPEG/500px-Perth.JPEG?utm_source=x";
+  assert.equal(hostedName(url), hostedName(url));
+  assert.match(hostedName(url), /^[0-9a-f]{16}\.jpg$/);
+  assert.match(hostedName("https://upload.wikimedia.org/x/500px-Logo.png"), /\.png$/);
+  assert.notEqual(hostedName(url), hostedName(url.replace("500px", "960px")));
 });
 
 await check("topic words in another sense do not pick a pool", () => {

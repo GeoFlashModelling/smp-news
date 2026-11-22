@@ -22,6 +22,8 @@ import { loadWeather } from "./lib/weather.js";
 import { buildStories, fileByTitle, frontPage, frontStories, sectionCards, shownStories, type Story } from "./lib/stories.js";
 import { saveState } from "./lib/state-file.js";
 import { generateSite } from "./site/generate.js";
+import { copyHostedPhotos, hostPhotos } from "./site/host-photos.js";
+import { useHostedPhotos } from "./site/render.js";
 import { reviewList } from "./site/review.js";
 
 /**
@@ -128,7 +130,10 @@ async function publish(sources: Source[], now: Date, itemCount: number, stories:
   const outDir = resolve(process.env.EDITION_OUT ?? "dist");
   const [facts, weather, quiz] = await extras;
   const front = frontPage(stories, now, writable);
+  const hosted = await hostPhotos(stories, now);
+  useHostedPhotos(hosted);
   const files = await generateSite(pathToFileURL(`${outDir}/`), stories, front, sources, now, { facts, weather, quiz });
+  await copyHostedPhotos(hosted, outDir);
   await writeFile(resolve(outDir, "review.json"), `${JSON.stringify(reviewList(onFront, shownStories(stories), now))}\n`);
 
   const multi = stories.filter((s) => s.independent >= 2);
