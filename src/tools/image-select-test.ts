@@ -257,6 +257,8 @@ await check("a Victorian home in London, a recall in NZ and a football report ar
   const everySection = ["australia", "world", "politics", "business", "sport"];
   assert.equal(filed(item("abc", everySection, "Neurologist says former Wallaby is the first patient he has seen with dual disease diagnosis", "Nathan Charles is planning his wedding.", "/news/g")), "australia");
   assert.equal(filed(item("abc", everySection, "Japanese MPs probe UFO sightings as 'aliens' gather in one small town", "Lawmakers in Japan are investigating.", "/news/h")), "world");
+  assert.equal(filed(item("afr", ["business", "politics"], "Carroll sandbags Labor heartland as wipeout looms", "", "/politics/federal/x")), "politics");
+  assert.equal(filed(item("afr", ["business", "politics"], "Miners lift dividends as iron ore climbs", "", "/companies/mining/y")), "business");
   assert.equal(filed(item("abc", ["local-act"], "Bystanders pull driver from burning car in Canberra", "Police praised the bystanders in Australia's capital.", "/news/c")), "local-act");
   assert.equal(
     filed(

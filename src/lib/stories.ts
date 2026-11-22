@@ -139,6 +139,8 @@ const TOPIC_PATHS: readonly [RegExp, Section][] = [
   [/\/(tech|technology)\//, "tech"],
   [/\/science\//, "science-tech"],
 ];
+/** Only picks between a feed's own labels: a US "/politics/" page in a World feed is not Australian politics. */
+const POLITICS_PATH: readonly [RegExp, Section] = [/\/politics\//, "politics"];
 /** New Zealand is left out: its outlets' business and media stories belong in the New Zealand section on an Australian site. */
 const PLACE_SECTIONS: ReadonlySet<Section> = new Set(["world", "australia", ...LOCAL_SECTIONS]);
 
@@ -168,6 +170,12 @@ const MAX_INFORMATIVE_SECTIONS = 2;
  */
 function itemSections(item: Item, text: string): readonly Section[] {
   const path = pathOf(item.url);
+  // A feed labelled with two topics (the AFR's Business and Politics): the folder in the address says which one.
+  const topics = item.sections.filter((s) => !PLACE_SECTIONS.has(s) && s !== "new-zealand");
+  if (topics.length >= 2) {
+    const chosen = [...TOPIC_PATHS, POLITICS_PATH].find(([re, s]) => re.test(path) && topics.includes(s))?.[1];
+    if (chosen) return [chosen];
+  }
   const topic = TOPIC_PATHS.find(([re]) => re.test(path))?.[1];
   const locals = item.sections.filter(isLocal);
   const named = (s: LocalSection) => namesState(s, item, text);
@@ -213,7 +221,7 @@ const TITLE_SPORT = /\b(AFLW?|NRLW?|cricket|Test match|rugby|A-League|Matildas|S
  */
 const TITLE_TOPICS: readonly [RegExp, Section][] = [
   [TITLE_SPORT, "sport"],
-  [/\b(by-election|general election|parliament|prime minister|premier|cabinet|opposition leader|senator)\b/i, "politics"],
+  [/\b(by-election|general election|state election|federal election|parliament|prime minister|premier|cabinet|opposition leader|senator)\b/i, "politics"],
   [/\b(artificial intelligence|chatbot|smartphone|data breach|cyber ?attack|AI)\b/i, "tech"],
   [/\b(NASA|astronomers?|telescope|physicists?|fossil|quantum)\b/i, "science-tech"],
   [/\b(box office|film festival|Grammys?|Oscars?)\b/i, "entertainment"],
