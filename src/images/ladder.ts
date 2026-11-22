@@ -419,6 +419,16 @@ export async function poolChoices(pool: Pool, cache: ImageCache): Promise<{ phot
   return { photos: await poolPhotos(pool, cache), checked: false };
 }
 
+/**
+ * Whether a saved pool still offers the file: false once it was pruned, filtered out (`shotAtEvent`) or rebuilt away,
+ * so a story holding it chooses again. Null for a pool listed live, which is not asked again here.
+ */
+export async function stillInPool(pool: Pool, isFile: (src: string) => boolean): Promise<boolean | null> {
+  const fixed = (await savedPools())[poolKey(pool)];
+  if (!fixed) return null;
+  return fixed.some((p) => isFile(p.src) && !shotAtEvent(p.title ?? "", pool));
+}
+
 const NOT_IT = [
   "a map", "a diagram with boxes and lines", "a chart or a graph", "a drawing or an illustration", "a document or a page of text",
   "a close-up portrait photo of a person's face", "an old black and white photograph",
