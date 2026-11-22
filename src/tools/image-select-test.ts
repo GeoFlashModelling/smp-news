@@ -283,6 +283,10 @@ await check("two quiet deaths on one machine each get a medical photo", () => {
 await check("airlifted to hospital is an accident, not Health", () => {
   assert.ok(!topicsOf(reports(["One person dead, two airlifted to hospital after being trapped in house collapse"])).some((t) => t.subject === "Health"));
   assert.ok(topicsOf(reports(["Queensland hospital wait times blow out"])).some((t) => t.subject === "Health"));
+  const subjects = (title: string) => topicsOf(reports([title])).map((t) => t.subject);
+  assert.ok(subjects("Sydney set to swelter as heatwave hits NSW").includes("Heat"));
+  assert.ok(!subjects("Sydney set to swelter as heatwave hits NSW").includes("Storm"));
+  assert.ok(subjects("Severe thunderstorms lash Brisbane").includes("Storm"));
 });
 
 await check("topic words in another sense do not pick a pool", () => {
