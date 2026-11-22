@@ -366,7 +366,7 @@ await check("a story the writer calls mixed is split apart from the next edition
   assert.ok(saysMixed(summary("Stabbings in Melbourne and Leeds")));
   assert.ok(!saysMixed(summary("Storms hit homes in Perth and Sydney")));
   assert.ok(!saysMixed(summary("Floods in Queensland and New South Wales")));
-  const item = (key: string, hour: number) => ({ key, published: new Date(Date.UTC(2026, 10, 21, hour)) }) as never;
+  const item = (key: string, hour: number) => ({ key, title: `Report ${key}`, published: new Date(Date.UTC(2026, 10, 21, hour)) }) as never;
   const now = new Date(Date.UTC(2026, 10, 21, 12));
   const apart = { file: "", state: { pairs: {} } };
   keepApart(apart, ["a", "b"], now);
@@ -374,6 +374,21 @@ await check("a story the writer calls mixed is split apart from the next edition
   const { clusters, split } = splitApart([cluster], apart);
   assert.equal(split, 1);
   assert.deepEqual(clusters.map((c) => c.items.map((i: { key: string }) => i.key)), [["a", "c"], ["b"]]);
+});
+
+await check("a round-up of several incidents is not a mix, and one syndicated headline is never kept apart", () => {
+  const summary = (headline: string) => ({ headline, summary: [], agreed: [], differences: [], only_reported_by: [], conflicts: [] });
+  const roundUp = ["One dead, two injured in separate stabbings in Melbourne", "Police investigate three Melbourne stabbings, one fatal"];
+  assert.ok(!saysMixed(summary("Police investigate separate stabbings in Melbourne"), roundUp));
+  assert.ok(saysMixed(summary("Police investigate separate stabbings in Melbourne"), ["Man stabbed in Melbourne CBD", "Teen stabbed in Bradford"]));
+  assert.ok(saysMixed(summary("Stabbings in Melbourne and Leeds"), roundUp));
+  assert.ok(saysMixed(summary("Reports cover unrelated events"), ["Two different approaches to the budget"]));
+  const item = (key: string, title: string, hour: number) => ({ key, title, published: new Date(Date.UTC(2026, 10, 21, hour)) }) as never;
+  const apart = { file: "", state: { pairs: {} } };
+  keepApart(apart, ["a", "b", "c"], new Date(Date.UTC(2026, 10, 21, 12)));
+  const same = "One dead, two injured in separate stabbings in Melbourne";
+  const cluster = { items: [item("a", same, 1), item("b", same, 1), item("c", "Teen stabbed in Bradford", 2)], first: new Date(0), last: new Date(0) };
+  assert.deepEqual(splitApart([cluster], apart).clusters.map((c) => c.items.map((i: { key: string }) => i.key)), [["a", "b"], ["c"]]);
 });
 
 await check("a royal is matched by title as well as name", () => {

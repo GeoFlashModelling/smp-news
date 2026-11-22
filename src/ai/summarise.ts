@@ -295,7 +295,7 @@ export async function summariseStories(stories: Story[], important: Set<string>,
     // Single-outlet stories are written only to fill front-page slots; earlier ones are kept for the section pages.
     if (story.independent < 2 && !prev && !important.has(story.id)) continue;
     const mode = legalMode(story.items);
-    if (prev?.summary && saysMixed(prev.summary)) {
+    if (prev?.summary && saysMixed(prev.summary, story.items.map((i) => i.title))) {
       delete state.writeups[story.id];
       mixed.push(story.items.map((i) => i.key));
       continue;
@@ -403,7 +403,7 @@ export async function summariseStories(stories: Story[], important: Set<string>,
     }
     if (!summary && !answered) return later(story);
     delete pending[story.id];
-    if (summary && saysMixed(summary)) {
+    if (summary && saysMixed(summary, story.items.map((i) => i.title))) {
       console.log(`Mixed story ${story.id} "${story.headline.title}": the writer said "${summary.headline}"; not shown, reports kept apart.`);
       delete state.writeups[story.id];
       mixed.push(story.items.map((i) => i.key));

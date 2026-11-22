@@ -64,12 +64,12 @@ jobs:
           path: .cache/stories.json
           key: stories-${{ github.run_id }}
           restore-keys: stories-
-      # Reports of stories the writer said were mixed, kept apart (apart.json, src/lib/apart.ts).
+      # Reports of stories the writer said were mixed, kept apart (apart.json, src/lib/apart.ts). apart2: restarted 22 Nov 2026 after round-ups were wrongly kept apart.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/apart.json
-          key: apart-${{ github.run_id }}
-          restore-keys: apart-
+          key: apart2-${{ github.run_id }}
+          restore-keys: apart2-
       - id: edition
         run: npm run edition
         timeout-minutes: 12
@@ -98,7 +98,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/apart.json
-          key: apart-${{ github.run_id }}
+          key: apart2-${{ github.run_id }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: handoff

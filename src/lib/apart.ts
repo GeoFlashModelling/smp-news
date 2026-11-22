@@ -33,9 +33,18 @@ export interface Apart {
   state: State;
 }
 
-/** The writer says the reports are about different things. */
-export function saysMixed(summary: StorySummary): boolean {
-  return MIXED.test(summary.headline) || inTwoCountries(summary.headline) || summary.summary.slice(0, 2).some((c) => MIXED.test(c.text));
+/** A report that is itself a round-up: "One dead, two injured in separate stabbings", "three stabbings in seven hours". */
+const ROUND_UP = /\b(separate|different|distinct|two|three|four|five|six|[2-9]) (\w+ ){0,2}(stabbings|shootings|crashes|attacks|incidents|fires|robberies)\b/i;
+
+/**
+ * The writer says the reports are about different things. Not when a report's own headline is a round-up of several
+ * incidents: the writer is describing it (22 Nov 2026: three Melbourne stabbings in one day, which outlets reported
+ * together, were scattered into single reports). Two countries in the writer's headline still say mixed.
+ */
+export function saysMixed(summary: StorySummary, titles: string[] = []): boolean {
+  if (inTwoCountries(summary.headline)) return true;
+  if (titles.some((t) => ROUND_UP.test(t))) return false;
+  return MIXED.test(summary.headline) || summary.summary.slice(0, 2).some((c) => MIXED.test(c.text));
 }
 
 export async function loadApart(file: string, now: Date): Promise<Apart> {
@@ -57,7 +66,10 @@ export function keepApart(apart: Apart, keys: string[], now: Date): void {
   for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) apart.state.pairs[pairKey(keys[i]!, keys[j]!)] = now.toISOString();
 }
 
-/** Splits each cluster so no two reports kept apart share one: each report joins the first part it may join. */
+/**
+ * Splits each cluster so no two reports kept apart share one: each report joins the first part it may join. The same
+ * headline from two outlets is one syndicated article and is never kept apart.
+ */
 export function splitApart(clusters: Cluster[], apart: Apart): { clusters: Cluster[]; split: number } {
   const pairs = apart.state.pairs;
   if (!Object.keys(pairs).length) return { clusters, split: 0 };
@@ -66,7 +78,7 @@ export function splitApart(clusters: Cluster[], apart: Apart): { clusters: Clust
   for (const cluster of clusters) {
     const parts: Cluster["items"][] = [];
     for (const item of [...cluster.items].sort((a, b) => a.published.getTime() - b.published.getTime())) {
-      const part = parts.find((p) => p.every((other) => !pairs[pairKey(item.key, other.key)]));
+      const part = parts.find((p) => p.every((other) => other.title.trim().toLowerCase() === item.title.trim().toLowerCase() || !pairs[pairKey(item.key, other.key)]));
       if (part) part.push(item);
       else parts.push([item]);
     }
