@@ -11,7 +11,8 @@ import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSearches } from "../images/select.js";
 import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
-import { abroadOf, ladderPools, topicsOf } from "../images/ladder.js";
+import { abroadOf, ladderPools, locatedIn, topicsOf } from "../images/ladder.js";
+import type { Entity } from "../images/wikidata.js";
 import { fileByTitle } from "../lib/stories.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
@@ -215,6 +216,45 @@ await check("a story abroad with no other pool shows its one country, the Gaza S
   // Only as a last resort: a story with its own topic keeps it.
   const cricket = ladderPools(reports(["Cricket: England win the Ashes Test in London"]), [], false);
   assert.ok(!cricket.some((p) => p.subject === "London"), cricket.map((p) => p.subject).join(", "));
+});
+
+await check("topic words in another sense do not pick a pool", () => {
+  const subjects = (title: string) => topicsOf(reports([title])).map((t) => t.subject);
+  assert.ok(!subjects("At least 24 dead after boat taking passengers to funeral capsizes in Nigeria").includes("Air travel"));
+  assert.ok(subjects("Qantas passengers stranded at Perth Airport").includes("Air travel"));
+  assert.ok(!subjects("Recall of coloured sand in NZ raises 'serious alarm bells'").includes("Cars"));
+  assert.ok(subjects("Toyota recalls 12,000 utes over faulty airbags").includes("Cars"));
+  assert.ok(!subjects("Letterbox port poisoning: Renewed push to solve death of Dave Davan").includes("Shipping"));
+  assert.ok(subjects("Strike shuts the Port of Melbourne").includes("Shipping"));
+  const walkley = subjects("Nine takes home the lion’s share at 2026 Walkley Awards");
+  assert.ok(!walkley.includes("Share market") && !walkley.includes("Wildlife"), walkley.join(", "));
+  assert.ok(!subjects("Princess Catherine shares cancer experience").includes("Share market"));
+  assert.ok(subjects("BHP shares jump on copper price").includes("Share market"));
+  assert.ok(subjects("Asia shares head for worst week since 2020").includes("Share market"));
+});
+
+await check("Premier League is football, not politics; a navy ship is not shown on a war abroad", () => {
+  const match = ladderPools(reports(["Newcastle hold Arsenal, Man City draw again in Premier League"]), [], false);
+  assert.ok(!match.some((p) => p.subject.startsWith("Parliament")), match.map((p) => p.subject).join(", "));
+  const bahrain = ladderPools(reports(["Iran attacks US military bases in Bahrain"]), [], false);
+  assert.ok(!bahrain.some((p) => p.subject === "Defence"), bahrain.map((p) => p.subject).join(", "));
+  const poland = ladderPools(reports(["Poland says Russian missiles violated airspace, defence minister says"]), [], false);
+  assert.ok(!poland.some((p) => p.subject.startsWith("Parliament")), poland.map((p) => p.subject).join(", "));
+  const pm = ladderPools(reports(["'He certainly heard it': PM backs up his jab at Putin"]), [], false);
+  assert.ok(pm.some((p) => p.subject === "Parliament House, Canberra"), pm.map((p) => p.subject).join(", "));
+  const nz = ladderPools(reports(["NZ First MP defies calls to quit Parliament"]), [], false);
+  assert.ok(nz.some((p) => p.subject === "New Zealand Parliament"), nz.map((p) => p.subject).join(", "));
+  const home = ladderPools(reports(["ADF troops deploy to flood-hit towns in Queensland"]), [], false);
+  assert.ok(home.some((p) => p.subject === "Defence"), home.map((p) => p.subject).join(", "));
+});
+
+await check("the place where it happened comes before the country named as the attacker", () => {
+  assert.ok(locatedIn("Russian missile attack on Zelensky's hometown in central Ukraine kills two", "Ukraine"));
+  assert.equal(locatedIn("Russian missile attack on Zelensky's hometown in central Ukraine kills two", "Russia"), false);
+  const place = (name: string, mentions: number) => ({ name, mentions, kind: "place", item: { id: name, label: name, description: "country", links: 200, types: ["Q6256"], lat: 50, lon: 30 } }) as unknown as Entity;
+  const story = reports(["Russia attacks Zelensky's hometown", "Russian missile attack in central Ukraine kills two", "Russia strikes again"]);
+  const pools = ladderPools(story, [place("Russia", 3), place("Ukraine", 1)], false).map((p) => p.subject);
+  assert.ok(pools.indexOf("Ukraine") < pools.indexOf("Russia"), pools.join(", "));
 });
 
 await check("a story the writer calls mixed is split apart from the next edition", () => {

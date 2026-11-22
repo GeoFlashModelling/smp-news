@@ -68,7 +68,8 @@ const TOPICS: Topic[] = [
   { subject: "Video games", words: /\b(video games?|gaming|gamers?|PlayStation|Xbox|Nintendo|Grand Theft Auto|GTA)\b/i, categories: ["Game controllers"], looks: "a photo of a video game controller" },
   { subject: "Space", words: /\b(NASA|SpaceX|rockets?|astronauts?|space station|ISS|satellites?|spacecraft|space (agency|industry|program|mission|flight|launch|podcast)|in space|outer space)\b/i, categories: ["Rocket launches"], looks: "a photo of a rocket launch" },
   { subject: "Astronomy", words: /\b(astronom(y|ers?|ical)|telescopes?|planets?|galax(y|ies)|black holes?|comets?|asteroids?|supernovae?|observator(y|ies)|neutron stars?|star system|solar system)\b/i, categories: ["Observatories in Australia", "Telescopes"], looks: "a photo of an observatory or a telescope", building: true },
-  { subject: "Share market", words: /\b(ASX|shares?|stocks?|sharemarket|share market|Wall Street|S&P|Dow|Nasdaq|investors?|IPO|initial public offering|listing)\b/i, categories: ["Stock exchanges", "New York Stock Exchange", "Australian Securities Exchange"], looks: "a photo of a stock exchange", building: true },
+  // "Shares" only with a market verb: "Princess shares her story" and "the lion's share" are not the market.
+  { subject: "Share market", words: /\b(ASX|shares (price|prices|fell|fall|falls|falling|rose|rise|rises|rising|jump(ed|s|ing)?|slump(ed|s|ing)?|surg(e|ed|es|ing)|plung(e|ed|es|ing)|soar(ed|s|ing)?|tumbl(e|ed|es|ing)|drop(ped|s|ping)?|climb(ed|s|ing)?|rall(y|ied|ies|ying)|slide|slid|sink|sank|tank(ed|s|ing)?|crash(ed|es|ing)?|slip(ped|s|ping)?|gain(ed|s|ing)?|div(e|ed|es|ing)|rebound(ed|s|ing)?|head(ed|s|ing)?|end(ed|s)?|clos(e|ed|es)|open(ed|s)?|hit|edg(e|ed|es)|in)|share (price|prices|market|sale|buyback|trading)|stocks?|sharemarket|share market|Wall Street|S&P|Dow|Nasdaq|investors?|IPO|initial public offering|listing)\b/i, categories: ["Stock exchanges", "New York Stock Exchange", "Australian Securities Exchange"], looks: "a photo of a stock exchange", building: true },
   { subject: "Cryptocurrency", words: /\b(bitcoin|crypto(currency|currencies)?|blockchain)\b/i, categories: ["Bitcoin"], looks: "a photo of bitcoin coins" },
   { subject: "Economy", words: /\b(interest rates?|Reserve Bank|RBA|inflation|economy|economic|recession|GDP|cost of living|Treasurer|tax(es)?|budget|banks?)\b/i, categories: ["Money", "Australian dollar", "Coins of Australia", "Reserve Bank of Australia"], looks: "a photo of money" },
   { subject: "Housing", words: /\b(housing|house prices?|property|rents?|renters|rental|mortgages?|home ?owners?|real estate|homelessness|homes)\b/i, categories: ["Houses in Australia"], looks: "a photo of houses", building: true },
@@ -87,11 +88,13 @@ const TOPICS: Topic[] = [
   { subject: "Health", words: /\b(hospitals?|health|patients?|doctors?|nurses?|surgery|surgeons?|medical|medicine|disease|virus|vaccines?|cancer|GPs?|Medicare|emergency department|ambulances?|paramedics?|Ebola|births?|freebirth(s|ing)?|midwi(fe|ves)|maternity|pregnan(t|cy)|cholesterol|gene therapy|clinical trials?|human trials?)\b/i, categories: ["Hospitals", "Ambulances in Australia"], looks: "a photo of a hospital or an ambulance", building: true },
   { subject: "Science", words: /\b(scientists?|researchers?|research|study|studies|discovery|laborator(y|ies)|CSIRO|mathematic(s|ians?)|proof)\b/i, categories: ["Laboratories"], looks: "a photo of a science laboratory" },
   { subject: "Education", words: /\b(schools?|students?|teachers?|education|classrooms?|principals?|NAPLAN|universit(y|ies)|TAFE|campus|college)\b/i, categories: ["Classrooms", "Schools in Australia", "Universities"], looks: "a photo of a school or university", building: true },
-  { subject: "Air travel", words: /\b(airlines?|flights?|airports?|Qantas|Jetstar|Virgin Australia|aviation|aircraft|planes?|passengers?|airspace)\b/i, categories: ["Sydney Airport", "Melbourne Airport", "Qantas", "Airliners"], looks: "a photo of a passenger airliner or an airport", building: true },
+  // Not "passengers" alone: boats, buses and trains carry them too.
+  { subject: "Air travel", words: /\b(airlines?|flights?|airports?|Qantas|Jetstar|Virgin Australia|aviation|aircraft|planes?|(air|airline|plane) passengers?|airspace)\b/i, categories: ["Sydney Airport", "Melbourne Airport", "Qantas", "Airliners"], looks: "a photo of a passenger airliner or an airport", building: true },
   { subject: "Rail", words: /\b(railways?|rail (line|lines|network|services?|link|freight|corridor|crossing)|light rail|metro|trams?|train (line|lines|station|stations|services?|network|drivers?|passengers|crash)|derail(ed|ment)|(commuter|freight|passenger|bullet|high-speed) trains?)\b/i, categories: ["Rail transport in Australia"], looks: "a photo of a train" },
-  { subject: "Shipping", words: /\b(ports?|shipping|cargo|container ships?|freight|exports?|imports?|tariffs?|trade deals?)\b/i, categories: ["Container terminals", "Container ships"], looks: "a photo of a container port or ship" },
+  // Not "port" alone: it is also the drink ("letterbox port poisoning").
+  { subject: "Shipping", words: /\b((container|shipping|sea|cargo|busiest) ports?|ports? (of|authority|authorities|strike|workers|congestion|operators?|terminals?)|wharf|wharves|shipping|cargo|container ships?|freight|exports?|imports?|tariffs?|trade deals?)\b/i, categories: ["Container terminals", "Container ships"], looks: "a photo of a container port or ship" },
   { subject: "Roads", words: /\b(roads?|traffic|highways?|motorways?|freeways?|motorists?|tolls?|speed cameras?|boat ramp)\b/i, categories: ["Roads in Australia"], looks: "a photo of a road" },
-  { subject: "Cars", words: /\b(EVs?|electric vehicles?|car ?makers?|Tesla|Toyota|BYD|Hyundai|Honda|Ford|Mazda|Kia|carmaker|new car|car review|SUV|ute|recalls?)\b/i, categories: ["Automobiles in Australia"], looks: "a photo of a car" },
+  { subject: "Cars", words: /\b(EVs?|electric vehicles?|car ?makers?|Tesla|Toyota|BYD|Hyundai|Honda|Ford|Mazda|Kia|carmaker|new car|car review|SUV|ute|(car|vehicle|airbag) recalls?|recalls? [\d,]+ (cars|vehicles|utes|SUVs))\b/i, categories: ["Automobiles in Australia"], looks: "a photo of a car" },
   { subject: "Defence", words: /\b(defen[cs]e force|ADF|military|army|navy|air force|troops|soldiers|submarines?|AUKUS|warships?|frigates?)\b/i, categories: ["Ships of the Royal Australian Navy"], looks: "a photo of a navy ship" },
   { subject: "Film", words: /\b(films?|movies?|cinemas?|box office|Oscars?|Hollywood|actors?|actress)\b/i, categories: ["Cinemas in Australia", "Cinemas in Sydney", "Cinemas in Melbourne"], looks: "a photo of a cinema", building: true },
   { subject: "Performing arts", words: /\b(ballet|ballerinas?|dancers?|dance (company|troupe|show)|line dancing|theatre|theater|opera|musicals?|orchestras?|symphony|stage show|Broadway|West End)\b/i, categories: ["Ballet performances", "Theatres in Sydney"], looks: "a photo of a stage performance or a theatre", building: true },
@@ -99,16 +102,16 @@ const TOPICS: Topic[] = [
   { subject: "Television", words: /\b(TV|television|streaming|Netflix|Foxtel|Binge|reality show|sitcom|episodes?|showrunner|renewed for (a )?(second|third|fourth|fifth|new) season)\b/i, categories: ["Television cameras"], looks: "a photo of a television camera" },
   { subject: "Books and art", words: /\b(books?|novels?|authors?|writers?|publish(er|ing)|librar(y|ies)|literary|painting|artists?|gallery|auction|museum)\b/i, categories: ["Bookshelves", "Art Gallery of New South Wales", "National Gallery of Victoria", "Bookshops in Australia"], looks: "a photo of books, a bookshop or an art gallery", building: true },
   { subject: "Food", words: /\b(food|restaurants?|chefs?|cafes?|coffee|recipes?|dining|wine|beer|strawberr(y|ies))\b/i, categories: ["Fruit and vegetable markets", "Queen Victoria Market", "Cafés in Melbourne", "Food markets"], looks: "a photo of food or a food market" },
-  { subject: "Wildlife", words: /\b(wildlife|koalas?|kangaroos?|sharks?|whales?|dolphins?|crocodiles?|snakes?|birds?|species|endangered|animals?|zoo|lions?|insects?)\b/i, categories: ["Animals of Australia", "Kangaroos"], looks: "a photo of an animal" },
+  { subject: "Wildlife", words: /\b(wildlife|koalas?|kangaroos?|sharks?|whales?|dolphins?|crocodiles?|snakes?|birds?|species|endangered|animals?|zoo|lions?(?!['’]s share)|insects?)\b/i, categories: ["Animals of Australia", "Kangaroos"], looks: "a photo of an animal" },
   { subject: "Coast", words: /\b(beach(es)?|surf(ing|ers?)?|reef|ocean|coast(al|line)?|lifesavers?|schoolies)\b/i, categories: ["Beaches of Australia"], looks: "a photo of a beach" },
   { subject: "Tourism", words: /\b(tourism|tourists?|travel(lers?)?|holidays?|cruise)\b/i, categories: ["Tourists"], looks: "a photo of tourists" },
 ];
 
 /** Politics: the parliament of the state the story is about, else Parliament House in Canberra. */
-const POLITICS = /\b(parliament|government|ministers?|premier|MPs?|senate|senators?|legislation|legislative|bill|elections?|polls?|polling|voters?|vote|campaign|Labor|Liberals?|Coalition|Greens|One Nation|Nationals|Teals?|opposition|Prime Minister|PM|Albanese|cabinet)\b/i;
+const POLITICS = /\b(parliament|government|ministers?|premier(?! League)|MPs?|senate|senators?|legislation|legislative|bill|elections?|polls?|polling|voters?|vote|campaign|Labor|Liberals?|Coalition|Greens|One Nation|Nationals|Teals?|opposition|Prime Minister|PM|Albanese|cabinet)\b/i;
 const FEDERAL = /\b(federal|Canberra|Albanese|Prime Minister|PM|senate|senators?|Commonwealth)\b/i;
 /** A state's politics: its parliament, never Canberra's; no parliament when the story doesn't say which state. */
-const STATE_POLITICS = /\b(premiers?|state (election|government|parliament|budget|MPs?|Labor|Liberals?))\b/i;
+const STATE_POLITICS = /\b(premiers?(?! League)|state (election|government|parliament|budget|MPs?|Labor|Liberals?))\b/i;
 /** About the whole country: Australia's landscapes, not the state of the outlet that filed it. */
 const NATIONAL = /\b(Australia-wide|nationwide|across (the )?(country|nation|Australia)|every state|national (rallies|protests?|strikes?|day of action))\b/i;
 
@@ -132,6 +135,15 @@ const COURTS: Record<string, { subject: string; categories: string[] }> = {
 const courtPool = (c: { subject: string; categories: string[] }): Pool => ({ ...c, looks: "a photo of a courthouse building" });
 /** A crime story with no state, place or court (owner: never without a photo) shows no place at all. */
 const JUSTICE: Pool = { subject: "Justice", categories: ["Scales of justice", "Gavels"], looks: "a photo of the scales of justice or a judge's gavel" };
+/** Words of Australian politics: a headline with them is an Australian story whatever country it names. */
+const AUSTRALIAN_POLITICS = /\b(PM|Albanese|Canberra|federal|Coalition|Labor|Liberals?|Greens|One Nation|Nationals|Teals?|Dutton|Ley)\b/;
+/** Topics whose photos are Australian (the Royal Australian Navy's ships): not for a story abroad. */
+const AUSTRALIAN_ONLY = new Set(["Defence"]);
+/** Where the event is: "attack on Zelensky's hometown in central Ukraine" is in Ukraine, not Russia. */
+const LOCATED = String.raw`\b(in|at|near|across|over|off|outside) (the )?((north|south|east|west|central|northern|southern|eastern|western|north-east(ern)?|north-west(ern)?|south-east(ern)?|south-west(ern)?|rural|regional|occupied) )?`;
+export function locatedIn(line: string, name: string): boolean {
+  return new RegExp(`${LOCATED}${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(line);
+}
 /** Topics a violent story never shows: a classroom, hospital or shop beside a stabbing points at real people. */
 const NOT_FOR_VIOLENCE = new Set(["Education", "Health", "Retail"]);
 /** A crime of violence shows its place, a court or its police vehicle (owner); a topic only when it has none of those. */
@@ -254,13 +266,20 @@ function placePool(e: Entity): Pool {
  */
 export function ladderPools(story: Story, entities: Entity[], crime: boolean): Pool[] {
   const lines = storyText(story);
-  const places = entities.filter((e) => e.kind === "place").sort((a, b) => b.mentions - a.mentions);
+  const where = (e: Entity) => lines.filter((l) => locatedIn(l, e.name)).length;
+  const places = entities.filter((e) => e.kind === "place").sort((a, b) => where(b) - where(a) || b.mentions - a.mentions);
+  const named = countriesIn(lines.join(" | "));
+  // New Zealand has its own section here; "PM backs up his jab at Putin" is Albanese's story.
+  const abroad = [...named].some((c) => c !== "Australia" && c !== "New Zealand") && !named.has("Australia") && !named.has("New Zealand") && !lines.some((l) => AUSTRALIAN_POLITICS.test(l));
   const region = policeOf(story);
-  const politics = crime ? null : politicsPool(story, region);
+  // Australia's parliaments are for Australian politics: Poland's defence minister is not Canberra.
+  const politics = crime || abroad ? null : politicsPool(story, region);
   const courtWords = medicalTrial(story) ? COURT_WORDS_NOT_TRIAL : COURT_WORDS;
   const court = region && COURTS[region] && (crime || lines.some((l) => courtWords.test(l))) ? courtPool(COURTS[region]!) : null;
   const violent = crime && (violentDeath(story) || lines.some((l) => VIOLENT.test(l)));
-  const topics = topicsOf(story).filter((t) => !violent || !NOT_FOR_VIOLENCE.has(t.subject)).map(topicPool);
+  const topics = topicsOf(story)
+    .filter((t) => (!violent || !NOT_FOR_VIOLENCE.has(t.subject)) && !(abroad && AUSTRALIAN_ONLY.has(t.subject)))
+    .map(topicPool);
   const home = lines.some((l) => NATIONAL.test(l)) && !places.length ? "AU" : region;
   const pools: Pool[] = [
     ...(politics ? [politics] : []),
@@ -274,8 +293,8 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
     ...(violent ? topics : []),
     ...(crime ? [JUSTICE] : []),
   ];
-  const abroad = pools.length ? null : abroadOf(lines);
-  if (abroad && ABROAD[abroad]) pools.push(abroadPool(ABROAD[abroad]!));
+  const country = pools.length ? null : abroadOf(lines);
+  if (country && ABROAD[country]) pools.push(abroadPool(ABROAD[country]!));
   return pools.filter((p, i) => pools.findIndex((q) => q.subject === p.subject) === i);
 }
 

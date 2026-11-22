@@ -187,6 +187,7 @@ const COUNTRIES: [string, RegExp][] = [
   // One key: a report naming only Gaza and one naming only Israel are often the same war story.
   ["Israel and Palestine", /\b(Israel|Israeli|Netanyahu|Knesset|Gaza|West Bank|Palestin(e|ians?)|Hamas)\b/],
   ["Iran", /\b(Iran|Iranian|Tehran)\b/],
+  ["Iraq", /\b(Iraq|Iraqi|Baghdad)\b/],
   ["Canada", /\b(Canada|Canadian|Ottawa|Toronto)\b/],
   ["Poland", /\b(Poland|Polish|Warsaw|Krak[oó]w)\b/],
   ["Philippines", /\b(Philippines|Filipino|Manila)\b/],

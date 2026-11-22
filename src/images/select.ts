@@ -275,7 +275,9 @@ export async function selectPhotos(
       // Owner, 21 Nov 2026: a photo, once found, stays while the story runs, so only new stories search. A front-page
       // story showing a related photo, police vehicle or logo tries once more for a real photo when it gains reports.
       const grew = held !== undefined && heldGrew(held, story);
-      if (held?.photo.standIn && !(minutes > 0 && grew && front.has(story.id)) && !heldBlocked(lib, held.subject, held.photo, used)) {
+      // A related photo from a pool the story no longer reaches (a rule changed: "Premier League" is not politics) goes.
+      const stale = held?.photo.related === true && !ladderPools(story, await storyEntities(story, cache), isCrimeStory(story, legal)).some((p) => p.subject === held.subject);
+      if (held?.photo.standIn && !stale && !(minutes > 0 && grew && front.has(story.id)) && !heldBlocked(lib, held.subject, held.photo, used)) {
         why(`${held.photo.related ? "related" : held.photo.logo ? "logo" : "stand-in"}: "${held.subject}"`);
         if (take(held.photo)) {
           if (held.photo.related) counts.related++;
