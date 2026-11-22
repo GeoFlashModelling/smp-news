@@ -368,6 +368,8 @@ interface Working extends Cluster {
   /** Names in the story's headlines, with how many headlines name each. */
   names: Map<string, number>;
   outcomes: ("died" | "survived" | null)[];
+  /** Every word of the story's headlines and descriptions. */
+  words: Set<string>;
   titleSum: Vec;
   fullSum: Vec;
   titleCentroid: Vec;
@@ -378,6 +380,7 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
   const titles = items.map((i) => (options.newsletter !== false ? leadClause(i.title) : i.title));
   const titleTokens = titles.map((t) => tokenize(t));
   const summaryTokens = items.map((i) => tokenize(i.summary.slice(0, 400)));
+  const words = items.map((_, n) => new Set([...titleTokens[n]!, ...summaryTokens[n]!]));
 
   const df = new Map<string, number>();
   items.forEach((_, n) => {
@@ -428,6 +431,8 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
         const storyOnly = [...c.names.keys()].some((name) => !has(names, name));
         if (itemOnly && storyOnly) continue;
       }
+      // One shared word is a coincidence: "guide" joined a WA Day Festival guide to Black Friday gift guides.
+      if (options.guards !== false && [...words[n]!].filter((t) => c.words.has(t)).length < 2) continue;
       const sim = headlineOnly
         ? cosine(titleVecs[n]!, c.titleCentroid)
         : Math.max(cosine(fullVecs[n]!, c.fullCentroid), cosine(titleVecs[n]!, c.titleCentroid));
@@ -445,6 +450,7 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
       for (const x of countries) best.countries.add(x);
       for (const x of names) best.names.set(x, (best.names.get(x) ?? 0) + 1);
       best.outcomes.push(outcome);
+      for (const t of words[n]!) best.words.add(t);
       if (item.published > best.last) best.last = item.published;
       addInto(best.titleSum, titleVecs[n]!);
       addInto(best.fullSum, fullVecs[n]!);
@@ -458,6 +464,7 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
         countries,
         names: new Map([...names].map((x) => [x, 1])),
         outcomes: [outcome],
+        words: new Set(words[n]!),
         items: [item],
         first: item.published,
         last: item.published,
