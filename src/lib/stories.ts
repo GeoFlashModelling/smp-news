@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isLocal, LOCAL_SECTIONS, SECTIONS, toBarLean, type BarLean, type LocalSection, type Section, type Source } from "../config/sources.js";
-import { tokenize, type Cluster } from "./cluster.js";
+import { tokenize, townStatesIn, type Cluster } from "./cluster.js";
 import { isLegalRisk } from "../ai/legal-risk.js";
 import type { StoryWriteup } from "../ai/summarise.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -95,6 +95,15 @@ const STATE_PLACES: Record<Exclude<LocalSection, "local-wa">, RegExp> = {
     /\b(ACT (government|Policing|Legislative Assembly|Health|Labor|Greens|Liberals|Supreme Court|Magistrates Court)|Canberra Liberals|Canberrans|Andrew Barr|Barr government|Belconnen|Tuggeranong|Woden|Gungahlin|Weston Creek|Molonglo|Canberra Hospital|in the ACT)\b/,
   "local-nt":
     /\b(Northern Territory|NT|Territorians?|(?<!Charles )Darwin(?!'s|ian|ism| was| (believed|wrote|thought|argued|famously|himself))|Alice Springs|Tennant Creek|Arnhem Land|Kakadu|Uluru|Palmerston(?! North)|Groote Eylandt|Tiwi Islands|Finocchiaro)\b/,
+};
+const STATE_CODE: Record<keyof typeof STATE_PLACES, string> = {
+  "local-nsw": "NSW",
+  "local-vic": "VIC",
+  "local-qld": "QLD",
+  "local-sa": "SA",
+  "local-tas": "TAS",
+  "local-act": "ACT",
+  "local-nt": "NT",
 };
 /** Whether an item names places in the state a local section covers. */
 function namesState(section: LocalSection, item: Item, text: string): boolean {
@@ -226,11 +235,15 @@ function pickSection(items: Item[], title = ""): Section {
     sportOnly < 0.5 &&
     ((counts.get("politics") ?? 0) > sportCount || (counts.get("business") ?? 0) > sportCount || (sportCount === 0 && (counts.get("world") ?? 0) > 0));
   if ((share(SPORT_WORDS) >= 0.4 || sportOnly >= 0.5) && !sportWordOnly) return "sport";
-  if (items.filter((item, n) => namesWa(item, texts[n]!)).length / items.length >= 0.3) return "local-wa";
+  // A suburb or town right after "in", "at", "near" or "from" counts as its state too ("woman's death in Logan" is
+  // Queensland). Anywhere else in a headline a town name is too often something else ("Beverly Hills penthouse").
+  const towns = items.map((i) => townStatesIn(i.title));
+  if (items.filter((item, n) => namesWa(item, texts[n]!) || towns[n]!.has("WA")).length / items.length >= 0.3) return "local-wa";
   // Trans-Tasman stories go to whichever country the reports name more often.
   if (share(NZ_PLACES) >= 0.3 && share(NZ_PLACES) > share(AU_PLACES)) return "new-zealand";
   // Another state's local news when most reports name its places and no other state comes close.
-  const states = (Object.keys(STATE_PLACES) as (keyof typeof STATE_PLACES)[]).map((s) => [s, share(STATE_PLACES[s])] as const).sort((a, b) => b[1] - a[1]);
+  const stateShare = (s: keyof typeof STATE_PLACES) => texts.filter((t, n) => STATE_PLACES[s].test(t) || towns[n]!.has(STATE_CODE[s])).length / items.length;
+  const states = (Object.keys(STATE_PLACES) as (keyof typeof STATE_PLACES)[]).map((s) => [s, stateShare(s)] as const).sort((a, b) => b[1] - a[1]);
   if (states[0]![1] >= STATE_SHARE && states[0]![1] > states[1]![1]) return states[0]![0];
   // A rates title is Business on its own, once the story is not clearly one state's or a match.
   if (FINANCE_TITLE.test(title)) return "business";

@@ -1,5 +1,5 @@
 {
- "built": "2026-11-21T16:43:45.323Z",
+ "built": "2026-11-22T00:48:23.117Z",
  "pools": {
   "Australian rules football matches|Melbourne Cricket Ground": [
    {
@@ -42027,6 +42027,79 @@
     "originalWidth": 3648,
     "originalHeight": 2736,
     "title": "Portogallo 2007 (1521932393)",
+    "standIn": true,
+    "related": true
+   }
+  ],
+  "Scales of justice|Gavels": [
+   {
+    "subject": "Justice",
+    "kind": "search",
+    "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Close-up_of_Lady_Justice_statue_holding_scales%2C_symbolizing_justice_and_fairness.jpg/500px-Close-up_of_Lady_Justice_statue_holding_scales%2C_symbolizing_justice_and_fairness.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Close-up_of_Lady_Justice_statue_holding_scales%2C_symbolizing_justice_and_fairness.jpg/960px-Close-up_of_Lady_Justice_statue_holding_scales%2C_symbolizing_justice_and_fairness.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "width": 500,
+    "height": 333,
+    "artist": "DP Singh Bhullar",
+    "licence": "CC BY-SA 4.0",
+    "via": "Wikimedia Commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Close-up_of_Lady_Justice_statue_holding_scales,_symbolizing_justice_and_fairness.jpg",
+    "taken": 2023,
+    "originalWidth": 8192,
+    "originalHeight": 5464,
+    "title": "Close-up of Lady Justice statue holding scales, symbolizing justice and fairness",
+    "standIn": true,
+    "related": true
+   },
+   {
+    "subject": "Justice",
+    "kind": "search",
+    "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Shadowofjustice.jpg/500px-Shadowofjustice.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/Shadowofjustice.jpg/960px-Shadowofjustice.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "width": 500,
+    "height": 375,
+    "artist": "Temerarius",
+    "licence": "CC BY-SA 4.0",
+    "via": "Wikimedia Commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Shadowofjustice.jpg",
+    "taken": 2025,
+    "originalWidth": 3151,
+    "originalHeight": 2365,
+    "title": "Shadowofjustice",
+    "standIn": true,
+    "related": true
+   },
+   {
+    "subject": "Justice",
+    "kind": "search",
+    "src": "https://upload.wikimedia.org/wikipedia/commons/8/81/JusticePsy.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "width": 500,
+    "height": 367,
+    "artist": "Original uploader was Yugiz at fr.wikipedia",
+    "licence": "CC BY-SA 3.0",
+    "via": "Wikimedia Commons",
+    "page": "https://commons.wikimedia.org/wiki/File:JusticePsy.jpg",
+    "taken": 2006,
+    "originalWidth": 206,
+    "originalHeight": 151,
+    "title": "JusticePsy",
+    "standIn": true,
+    "related": true
+   },
+   {
+    "subject": "Justice",
+    "kind": "search",
+    "src": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Symboles_de_la_Justice_ornant_la_frise_du_premier_%C3%A9tage%2C_palais_du_parlement_de_Bretagne%2C_Rennes%2C_France.jpg/500px-Symboles_de_la_Justice_ornant_la_frise_du_premier_%C3%A9tage%2C_palais_du_parlement_de_Bretagne%2C_Rennes%2C_France.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "large": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1b/Symboles_de_la_Justice_ornant_la_frise_du_premier_%C3%A9tage%2C_palais_du_parlement_de_Bretagne%2C_Rennes%2C_France.jpg/960px-Symboles_de_la_Justice_ornant_la_frise_du_premier_%C3%A9tage%2C_palais_du_parlement_de_Bretagne%2C_Rennes%2C_France.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "width": 500,
+    "height": 333,
+    "artist": "Édouard Hue (User:EdouardHue)",
+    "licence": "CC BY-SA 3.0",
+    "via": "Wikimedia Commons",
+    "page": "https://commons.wikimedia.org/wiki/File:Symboles_de_la_Justice_ornant_la_frise_du_premier_%C3%A9tage,_palais_du_parlement_de_Bretagne,_Rennes,_France.jpg",
+    "taken": 2012,
+    "originalWidth": 4640,
+    "originalHeight": 3094,
+    "title": "Symboles de la Justice ornant la frise du premier étage, palais du parlement de Bretagne, Rennes, France",
     "standIn": true,
     "related": true
    }

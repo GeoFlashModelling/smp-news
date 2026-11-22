@@ -10,10 +10,11 @@
  *   Names_2010Census.csv   US Census 2010 surnames (public domain)
  *   dist.male.first, dist.female.first   US Census 1990 first names (public domain)
  *   cities15000.txt  GeoNames cities over 15,000 people (CC BY 4.0)
+ *   admin1CodesASCII.txt, admin2Codes.txt, countryInfo.txt   GeoNames states, counties and countries (CC BY 4.0)
  *
  * A name is left out when another state has a place of that name of similar size, when it is an English word
- * ("Bluff"), a well-known name ("Kelly", "Logan"), a common surname or first name ("Curtin"), or a city overseas
- * ("Dublin"). Names made only of English words
+ * ("Bluff"), or a city overseas ("Dublin"). A well-known name ("Logan") or a common surname or first name ("Curtin")
+ * counts only after "in", "at", "near" or "from". Names made only of English words
  * ("Mill Park", "Sandy Bay") count only in sentence-case headlines, where they are capitalised because they are names.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -88,20 +89,66 @@ for (const file of ["dist.male.first", "dist.female.first"]) {
 // The dictionary's proper nouns that are also people's names: "Kelly", "Logan", but not "Mildura".
 for (const word of proper) if (anyName.has(word)) people.add(word);
 const overseas = new Set<string>();
+/** The biggest overseas city of each name: "in Logan" is Logan City (345,000), not Logan, Utah (50,000). */
+const overseasCity = new Map<string, number>();
+/** Overseas countries and states: "in Denmark" or "in Montana" is never the Australian town. */
+const overseasRegion = new Set<string>();
+/** Overseas counties: "in Hampshire" isn't the Tasmanian town, but a big city such as Logan beats Logan County, Kansas. */
+const overseasCounty = new Set<string>();
 for (const line of read("cities15000.txt").split(/\r?\n/)) {
   const f = line.split("\t");
-  if (f[8] && f[8] !== "AU" && Number(f[14]) >= OVERSEAS_CITY) for (const n of [f[1], f[2]]) if (n) overseas.add(n.toLowerCase());
+  if (!f[8] || f[8] === "AU") continue;
+  const people = Number(f[14]);
+  for (const n of [f[1], f[2]]) if (n) overseasCity.set(n.toLowerCase(), Math.max(people, overseasCity.get(n.toLowerCase()) ?? 0));
+  if (people >= OVERSEAS_CITY) for (const n of [f[1], f[2]]) if (n) overseas.add(n.toLowerCase());
+}
+for (const [file, into] of [["admin1CodesASCII.txt", overseasRegion], ["admin2Codes.txt", overseasCounty]] as const) {
+  for (const line of read(file).split(/\r?\n/)) {
+    const [code, name, ascii] = line.split("\t");
+    if (code && !code.startsWith("AU.")) for (const n of [name, ascii]) if (n) into.add(n.toLowerCase().replace(/^(county|city) of /, "").replace(/ (county|shire|district)$/, ""));
+  }
+}
+for (const line of read("countryInfo.txt").split(/\r?\n/)) {
+  if (!line || line.startsWith("#")) continue;
+  for (const part of line.split("\t")[4]!.toLowerCase().split(/ and |, /)) overseasRegion.add(part.trim());
+}
+
+// Cities the ABS file has only as suburbs ("Logan Central", not "Logan"): GeoNames' Australian cities, "Logan City" as "Logan".
+const GEONAMES_STATES: Record<string, string> = { "01": "ACT", "02": "NSW", "03": "NT", "04": "QLD", "05": "SA", "06": "TAS", "07": "VIC", "08": "WA" };
+const places = localities();
+/** Federal stories name Canberra whatever state they are about. */
+const NOT_A_STATE = new Set(["Canberra"]);
+const australianCity = new Map<string, number>();
+for (const line of read("cities15000.txt").split(/\r?\n/)) {
+  const f = line.split("\t");
+  const state = f[8] === "AU" && GEONAMES_STATES[f[10] ?? ""];
+  const name = f[1]?.replace(/ City$/, "");
+  if (!state || !name || NOT_A_STATE.has(name)) continue;
+  australianCity.set(name.toLowerCase(), Number(f[14]));
+  // About 100 people to a mesh block, so Logan City (Queensland) outweighs the hamlet of Logan in Victoria.
+  const states = places.get(name) ?? new Map<string, number>();
+  states.set(state, Math.max(states.get(state) ?? 0, Math.round(Number(f[14]) / 100)));
+  places.set(name, states);
 }
 
 const plain: Record<string, string[]> = {};
 const sentence: Record<string, string[]> = {};
+const inContext: Record<string, string[]> = {};
 let kept = 0;
-for (const [name, states] of localities()) {
+for (const [name, states] of places) {
   const state = stateOf(states);
   if (!state || !/^\p{Lu}/u.test(name)) continue;
   const key = name.toLowerCase();
   const parts = key.split(/[\s-]+/);
-  if (overseas.has(key) || (parts.length === 1 && (words.has(key) || people.has(key) || key.length < 4))) continue;
+  if (overseas.has(key)) continue;
+  if (parts.length === 1 && (words.has(key) || key.length < 4)) continue;
+  if (parts.length === 1 && people.has(key)) {
+    const size = australianCity.get(key) ?? 1;
+    if (overseasRegion.has(key) || (overseasCounty.has(key) && size < OVERSEAS_CITY) || (overseasCity.get(key) ?? 0) >= size) continue;
+    (inContext[state] ??= []).push(name);
+    kept++;
+    continue;
+  }
   const list = parts.every((p) => words.has(p) || people.has(p)) ? sentence : plain;
   (list[state] ??= []).push(name);
   kept++;
@@ -115,6 +162,7 @@ writeFileSync(
   join(import.meta.dirname, "../lib/localities.ts"),
   `// Generated by src/tools/make-localities.ts from the ABS Suburbs and Localities 2021 (CC BY 4.0). Do not edit.\n\n` +
     `/** Suburbs and towns that belong to one state, by state. */\nexport const LOCALITIES: Record<string, string> = {\n${out(plain)}\n};\n\n` +
-    `/** Ones made only of everyday words ("Mill Park"), trusted only in sentence-case headlines. */\nexport const LOCALITIES_IN_SENTENCES: Record<string, string> = {\n${out(sentence)}\n};\n`,
+    `/** Ones made only of everyday words ("Mill Park"), trusted only in sentence-case headlines. */\nexport const LOCALITIES_IN_SENTENCES: Record<string, string> = {\n${out(sentence)}\n};\n\n` +
+    `/** Ones that are also people's names ("Logan"), trusted only after "in", "at", "near" or "from". */\nexport const LOCALITIES_IN_CONTEXT: Record<string, string> = {\n${out(inContext)}\n};\n`,
 );
 console.log(`${kept} localities written`);

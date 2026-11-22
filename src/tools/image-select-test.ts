@@ -13,7 +13,7 @@ import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
 import { ladderPools, topicsOf } from "../images/ladder.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
-import { clusterItems } from "../lib/cluster.js";
+import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
 import type { Item } from "../lib/normalise.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
@@ -100,6 +100,14 @@ await check("a crime story's stand-in is its own state's police, and none when t
   assert.equal(policeOf(story(["Stolen bank card transactions lead police to Auckland burglary loot"], "local-wa")), "NZ");
   assert.equal(policeOf(story(["UK teachers: have you experienced abuse in schools?"], "local-nsw")), null);
   assert.equal(policeOf(story(["Man charged after Kununurra break-in"], "local-wa")), "WA");
+  // A town that is also a person's name is a place right after "in", "at", "near" or "from".
+  assert.equal(policeOf(story(["Man charged with murdering woman in Logan"], "australia")), "QLD");
+  assert.equal(policeOf(story(["Woman allegedly stabbed to death at Logan home"], "australia")), "QLD");
+  assert.deepEqual([...regionsIn("Logan Paul charged over boxing brawl")], []);
+  assert.deepEqual([...regionsIn("Logan says the team will bounce back")], []);
+  assert.deepEqual([...regionsIn("Two men stabbed in Denmark")], []);
+  assert.deepEqual([...townStatesIn("View from The Hill: jobless numbers")], []);
+  assert.deepEqual([...townStatesIn("Robbery in Dianella leaves man unconscious")], ["WA"]);
   assert.ok(isCrimeStory(story(["Man hospitalised following stabbing in Melbourne CBD"], "local-vic"), false));
   assert.ok(!isCrimeStory(story(["Melbourne Storm boss admits coach's future holding up deals"], "sport"), false));
 });
@@ -111,7 +119,10 @@ await check("a story with no photo of its own takes its topic, then its place; a
   assert.equal(first(["Sydney Swans and North Melbourne prepare for AFLW preliminary final"], "sport"), "Australian rules football");
   assert.equal(first(["Infrastructure That Underpins Tasmanian Ag"], "local-tas"), "Farming");
   const pools = ladderPools(story(["Teenager charged after Sydney shopping centre stabbings"], "local-nsw"), [], true);
-  assert.deepEqual(pools.map((p) => p.subject), ["Courts, New South Wales", "New South Wales"]);
+  assert.deepEqual(pools.map((p) => p.subject), ["Courts, New South Wales", "New South Wales", "Justice"]);
+  // No state, place or court: still a photo, of no place.
+  const nowhere = ladderPools(story(["Man charged over woman's death"], "australia"), [], true);
+  assert.equal(nowhere.at(-1)?.subject, "Justice");
   const vote = ladderPools(story(["Victorian election campaign enters final week before polling day"], "local-vic"), [], false);
   assert.equal(vote[0]?.subject, "Parliament House, Melbourne");
   // Rules found on the live front page, 21 Nov 2026.

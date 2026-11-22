@@ -1,4 +1,4 @@
-import { LOCALITIES, LOCALITIES_IN_SENTENCES } from "./localities.js";
+import { LOCALITIES, LOCALITIES_IN_CONTEXT, LOCALITIES_IN_SENTENCES } from "./localities.js";
 import type { Item } from "./normalise.js";
 
 /**
@@ -120,19 +120,24 @@ const byName = (lists: Record<string, string>) =>
   new Map(Object.entries(lists).flatMap(([state, names]) => names.split("|").map((name) => [name, state] as const)));
 const LOCALITY = byName(LOCALITIES);
 const LOCALITY_IN_SENTENCES = byName(LOCALITIES_IN_SENTENCES);
+/** "Logan" is also a person: a place only right after "in", "at", "near" or "from", and not before another capitalised word ("Logan Paul"). */
+const LOCALITY_IN_CONTEXT = byName(LOCALITIES_IN_CONTEXT);
+const AS_PLACE = /\b(in|at|near|from)\s+$/i;
 const LONGEST_LOCALITY = 4;
 
 /**
  * The states of suburbs and towns named in a headline: "Cannington" is WA, so a stabbing there isn't the Sydney one.
  * Names made of everyday words ("Mill Park") count only when the headline isn't in title case.
  */
-function localityStatesIn(title: string): Set<string> {
+function localityStatesIn(title: string, afterPlaceWord = false): Set<string> {
   const words = [...title.matchAll(/[\p{L}][\p{L}'’-]*/gu)];
   const long = words.filter((w) => w[0].length >= 4 && w.index > 0);
   const titleCase = long.length >= 3 && long.filter((w) => /^\p{Lu}/u.test(w[0])).length >= 0.6 * long.length;
   const states = new Set<string>();
   for (let i = 0; i < words.length; i++) {
     if (!/^\p{Lu}/u.test(words[i]![0])) continue;
+    // "View from The Hill" is a column, though The Hill is a Newcastle suburb.
+    if (afterPlaceWord && (words[i]![0] === "The" || !AS_PLACE.test(title.slice(Math.max(0, words[i]!.index - 7), words[i]!.index)))) continue;
     let phrase = "";
     for (let j = i; j < Math.min(words.length, i + LONGEST_LOCALITY); j++) {
       const w = words[j]!;
@@ -141,8 +146,17 @@ function localityStatesIn(title: string): Set<string> {
       const state = LOCALITY.get(phrase) ?? (titleCase ? undefined : LOCALITY_IN_SENTENCES.get(phrase));
       if (state) states.add(state);
     }
+    const word = words[i]![0].replace(/['’]s$/, "");
+    const named = LOCALITY_IN_CONTEXT.get(word);
+    if (named && AS_PLACE.test(title.slice(Math.max(0, words[i]!.index - 7), words[i]!.index)) && !/^\s+\p{Lu}/u.test(title.slice(words[i]!.index + words[i]![0].length)))
+      states.add(named);
   }
   return states;
+}
+
+/** States of suburbs and towns right after "in", "at", "near" or "from" ("robbery in Dianella"): sure enough to file a story by. */
+export function townStatesIn(title: string): Set<string> {
+  return localityStatesIn(title, true);
 }
 
 export function regionsIn(title: string): Set<string> {

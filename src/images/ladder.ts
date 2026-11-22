@@ -128,6 +128,8 @@ const COURTS: Record<string, { subject: string; categories: string[] }> = {
   NZ: { subject: "Courts, New Zealand", categories: ["Courthouses in New Zealand"] },
 };
 const courtPool = (c: { subject: string; categories: string[] }): Pool => ({ ...c, looks: "a photo of a courthouse building" });
+/** A crime story with no state, place or court (owner: never without a photo) shows no place at all. */
+const JUSTICE: Pool = { subject: "Justice", categories: ["Scales of justice", "Gavels"], looks: "a photo of the scales of justice or a judge's gavel" };
 /** Topics a violent story never shows: a classroom, hospital or shop beside a stabbing points at real people. */
 const NOT_FOR_VIOLENCE = new Set(["Education", "Health", "Retail"]);
 /** A crime of violence shows its place, a court or its police vehicle (owner); a topic only when it has none of those. */
@@ -165,6 +167,7 @@ export function fixedPools(): Pool[] {
     ...TOPICS.map(topicPool),
     ...Object.values(PARLIAMENT).map(parliamentPool),
     ...Object.values(COURTS).map(courtPool),
+    JUSTICE,
     ...Object.values(HOME).map(homePool),
   ];
 }
@@ -230,6 +233,7 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
     ...(home && HOME[home] ? [homePool(HOME[home]!)] : []),
     // Owner: a severe crime is never without a photo. Its topic only when it has no court, place or state.
     ...(violent ? topics : []),
+    ...(crime ? [JUSTICE] : []),
   ];
   return pools.filter((p, i) => pools.findIndex((q) => q.subject === p.subject) === i);
 }
