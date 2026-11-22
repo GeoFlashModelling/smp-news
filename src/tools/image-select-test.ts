@@ -9,7 +9,8 @@ import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "
 import { blocked, canStore, emptyLibrary, fileKey, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, heldGrew, namedEnough, realPhoto, safeSearches } from "../images/select.js";
-import { isParty, namesIn } from "../images/wikidata.js";
+import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
+import { ImageCache } from "../images/cache.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
 import { abroadAll, abroadOf, ladderPools, locatedIn, topicsOf } from "../images/ladder.js";
 import type { Entity } from "../images/wikidata.js";
@@ -705,6 +706,28 @@ await check("picture machines' work merges: each story's photo from its own mach
   assert.deepEqual(Object.keys(merged.holding), ["bbb"]);
   assert.equal(merged.proven["kerch bridge"], undefined);
   assert.deepEqual(merged.rejected["kerch bridge"], [fileKey(bridge.src)]);
+});
+
+await check("a country is never matched to a historical state, nor a surname to an obscure thing sharing it", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "wd-"));
+  const cache = await ImageCache.open(join(dir, "cache.json"), NOW);
+  const item = (id: string, label: string, description: string, links: number, types: string[], extra = {}) => ({ id, label, description, links, types, ...extra });
+  cache.set("wd2:Poland", [
+    item("Q36", "Poland", "country in Central Europe", 391, ["Q6256", "Q3624078"], { lat: 52, lon: 19 }),
+    item("Q172107", "Polish–Lithuanian Commonwealth", "historical multinational monarchist state in Eastern Europe", 104, ["Q3024240", "Q3624078"], { lat: 52, lon: 21 }),
+  ]);
+  cache.set("wd2:Trump", [
+    item("Q101352x", "Trump", "family name", 7, ["Q101352"]),
+    item("Q1", "Trump", "pug owned by the English artist William Hogarth", 3, ["Q144"]),
+  ]);
+  cache.set("wd2:Myer", [item("Q2", "Myer", "Australian department store chain", 20, ["Q4830453"], { logo: "Myer logo.svg" }), item("Q3", "Myer", "family name", 5, ["Q101352"])]);
+  const story = { ...reports(["Russian projectiles land in Poland in eastern Europe as Trump watches", "Shoppers flee Myer stores in Poland", "An artist sketches how Trump reacted"]), section: "world" } as Story;
+  cache.set("wd2:Europe", []);
+  for (const i of story.items) Object.assign(i, { source: { ai_input_allowed: false } });
+  const found = (await storyEntities(story, cache)).map((e) => `${e.name}=${e.item.label}`);
+  assert.ok(found.includes("Poland=Poland"), found.join("; "));
+  assert.ok(!found.some((f) => f.startsWith("Trump=")), found.join("; "));
+  assert.ok(found.includes("Myer=Myer"), found.join("; "));
 });
 
 if (failed) {

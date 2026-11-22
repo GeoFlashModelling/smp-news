@@ -52,14 +52,17 @@ const POLITICAL_PARTY = "Q7278";
 export const isParty = (item: WikidataItem) => item.types.includes(POLITICAL_PARTY) || /\bpolitical (party|alliance)\b/i.test(item.description);
 /**
  * Items that are never what a news story names: disambiguation pages, family and given names, asteroids, taxa, lists,
- * fictional characters, languages, peoples, scripts, days and months ("Russian", "Friday", "Bond" the character).
+ * fictional characters, languages, peoples, scripts, days and months ("Russian", "Friday", "Bond" the character),
+ * and historical countries ("Poland" as the Polish–Lithuanian Commonwealth).
  */
 const NOT_A_SUBJECT = new Set([
   "Q4167410", "Q101352", "Q202444", "Q12308941", "Q11879590", "Q3409032", "Q3863", "Q16521", "Q13406463", "Q13442814",
   "Q15632617", "Q95074", "Q4167836", "Q22808320", "Q34770", "Q1288568", "Q33742", "Q41710", "Q2472587", "Q8192",
   "Q47150325", "Q47018901", "Q41825", "Q577", "Q12737077", "Q1445650", "Q1197685", "Q15275719", "Q132241", "Q3186692",
-  "Q9174", "Q1189816",
+  "Q9174", "Q1189816", "Q3024240",
 ]);
+const FAMILY_NAME = "Q101352";
+const BUSINESS = /\b(company|business|brand|retailer|chain|manufacturer|maker|developer|store|corporation|group|conglomerate)\b/i;
 /** States, countries, continents: a satellite view says nothing about the story, so they are offered last. */
 const BROAD = /^(state|territory|federal territory|country|island country|sovereign state|continent|province|region|terrestrial continent)\b/i;
 /** Films, albums, songs, books, series, games, paintings, bands: right only when the story is about one. */
@@ -354,9 +357,14 @@ export async function storyEntities(story: Story, cache: ImageCache): Promise<En
     if (all.length) known.push(name);
     const humans = all.filter((i) => i.types.includes(HUMAN)).length;
     const localChoice = all.some(inAustralia);
+    // A one-word family name ("Trump", "Albanese") means a person the headline names by surname: only a place of that
+    // name, a famous thing or a business ("Tesla", "Myer") may stand for it, never an obscure thing sharing the word
+    // (Hogarth's pug for "Trump").
+    const surname = !name.includes(" ") && all.some((i) => i.types.includes(FAMILY_NAME));
     const ranked = all
       .map((item) => ({ item, ...fit(item, name, storyStems, australian, localChoice) }))
       .filter((r) => eligible(r.item, name, r.shared, story.section, humans, storyStems))
+      .filter((r) => !surname || kindOf(r.item) === "place" || r.item.links >= FAMOUS || r.item.logo || BUSINESS.test(r.item.description))
       // One word is risky ("Millennium", a hamlet in North Carolina): it must fit the story, be famous, or be an
       // Australian place or organisation in an Australian story.
       .filter((r) => name.includes(" ") || r.shared > 0 || r.item.links >= FAMOUS || (australian && (inAustralia(r.item) || AUSTRALIAN_WORDS.test(r.item.description))))
