@@ -377,6 +377,17 @@ interface Working extends Cluster {
   fullCentroid: Vec;
 }
 
+/** Whether the two words stand next to each other, capitalised, in the headline: one name ("Taylor Swift"). */
+function fullName(title: string, words: string[]): boolean {
+  const tokens = [...title.matchAll(/[\p{L}\p{N}'’]+/gu)].map((m) => m[0]);
+  return tokens.some((t, i) => {
+    const next = tokens[i + 1];
+    if (!next || !/^\p{Lu}/u.test(t) || !/^\p{Lu}/u.test(next)) return false;
+    const pair = [tokenize(t)[0], tokenize(next)[0]];
+    return words.every((w) => pair.includes(w));
+  });
+}
+
 export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CLUSTER_OPTIONS): Cluster[] {
   const titles = items.map((i) => (options.newsletter !== false ? leadClause(i.title) : i.title));
   const titleTokens = titles.map((t) => tokenize(t));
@@ -437,6 +448,9 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
       // licence to farmers' driving licences, "hard part" a Medicare plan to economic reform.
       const common = [...words[n]!].filter((t) => c.words.has(t));
       if (options.guards !== false && (common.length < 2 || (common.length === 2 && !common.some((t) => names.has(t) || c.names.has(t))))) continue;
+      // Nor is one person's full name alone: a famous name is in many unrelated reports ("Taylor Swift" joined her
+      // tax bill to a message to Megan Moroney). Two different names ("Chelsea", "Leeds") still join.
+      if (options.guards !== false && common.length === 2 && fullName(titles[n]!, common)) continue;
       const sim = headlineOnly
         ? cosine(titleVecs[n]!, c.titleCentroid)
         : Math.max(cosine(fullVecs[n]!, c.fullCentroid), cosine(titleVecs[n]!, c.titleCentroid));

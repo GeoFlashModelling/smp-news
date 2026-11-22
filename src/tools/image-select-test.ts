@@ -197,6 +197,7 @@ await check("two shared words that name nothing are two stories; two names are o
       .filter((g) => /[ab]/.test(g));
   assert.deepEqual(groups(["The push for tougher vape restrictions", "The case for tougher scooter restrictions"]).sort(), ["a", "b"]);
   assert.deepEqual(groups(["‘Fragile’ Chelsea must toughen up after Leeds humiliation, admits Xabi Alonso", "How to watch Chelsea vs Leeds: Live streams, TV channels & kick-off time"]), ["ab"]);
+  assert.deepEqual(groups(["How much Taylor Swift owes", "Rosalía praises Taylor Swift"]).sort(), ["a", "b"]);
 });
 
 await check("an outlet's boilerplate is cut from its descriptions, and only where most of them carry it", () => {
