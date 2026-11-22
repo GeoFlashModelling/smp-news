@@ -13,6 +13,8 @@ import { isParty, namesIn } from "../images/wikidata.js";
 import { isCrimeStory, policeOf } from "../images/standin.js";
 import { ladderPools, topicsOf } from "../images/ladder.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
+import { clusterItems } from "../lib/cluster.js";
+import type { Item } from "../lib/normalise.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -137,12 +139,29 @@ await check("a story with no photo of its own takes its topic, then its place; a
   assert.equal(hack[0]?.subject, "Technology");
 });
 
+await check("a stabbing abroad does not join a Melbourne stabbing on the shared word", () => {
+  const source = { id: "x", ai_input_allowed: true } as Item["source"];
+  const at = (hour: number) => new Date(Date.UTC(2026, 10, 21, hour));
+  const item = (key: string, title: string, summary: string, hour: number) => ({ key, title, summary, source: { ...source, id: key }, published: at(hour) }) as unknown as Item;
+  const items = [
+    item("a", "Melbourne CBD stabbing leaves 21-year-old dead as police hunt fourth suspect", "Police have arrested three males and are hunting a fourth after a 21-year-old was fatally stabbed.", 1),
+    item("b", "Man in hospital after stabbing in Melbourne's CBD", "Police are searching for a man in his 30s after an alleged stabbing outside a store.", 2),
+    item("c", "Man charged over stabbing of councillor who remains seriously injured in hospital", "A man has been charged with attempted murder after an Independent councillor was seriously injured in a stabbing. Ibrar Ali was attacked on Thursday, West Yorkshire Police confirmed.", 3),
+  ];
+  const groups = clusterItems(items).map((c) => c.items.map((i) => i.key).sort().join(""));
+  assert.ok(!groups.some((g) => g.includes("c") && g.length > 1), groups.join(" | "));
+});
+
 await check("a story the writer calls mixed is split apart from the next edition", () => {
   const claim = (text: string) => ({ text, cites: [] });
   const summary = (headline: string, first = "") => ({ headline, summary: first ? [claim(first)] : [], agreed: [], differences: [], only_reported_by: [], conflicts: [] });
   assert.ok(saysMixed(summary("Reports cover unrelated events in politics and sport")));
   assert.ok(saysMixed(summary("Takeaways", "The reports describe two separate events.")));
   assert.ok(!saysMixed(summary("Separatists clash with police in Spain")));
+  assert.ok(saysMixed(summary("Police investigate separate stabbing incidents in Melbourne and West Yorkshire")));
+  assert.ok(saysMixed(summary("Stabbings in Melbourne and Leeds")));
+  assert.ok(!saysMixed(summary("Storms hit homes in Perth and Sydney")));
+  assert.ok(!saysMixed(summary("Floods in Queensland and New South Wales")));
   const item = (key: string, hour: number) => ({ key, published: new Date(Date.UTC(2026, 10, 21, hour)) }) as never;
   const now = new Date(Date.UTC(2026, 10, 21, 12));
   const apart = { file: "", state: { pairs: {} } };

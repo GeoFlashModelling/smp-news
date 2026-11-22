@@ -158,7 +158,7 @@ export function regionsIn(title: string): Set<string> {
 const COUNTRIES: [string, RegExp][] = [
   ["Australia", /\b(Australia|Australians?|Aussies?|WA|NSW|Queensland(ers?)?|Tasmanian?|Victorian|South Australian?|Western Australian?|Northern Territory|Sydney|Melbourne|Brisbane|Perth|Adelaide|Hobart|Darwin|Canberra|Albanese)\b/],
   ["New Zealand", /\b(New Zealand(ers?)?|NZ|Kiwis|Aotearoa|Auckland|Wellington|Christchurch|Dunedin|Otago|Waikato|Tauranga|Luxon)\b/],
-  ["United Kingdom", /\b(UK|U\.K\.|Britain|British|England|English|Scotland|Scottish|Wales|Welsh|London|Starmer)\b/],
+  ["United Kingdom", /\b(UK|U\.K\.|Britain|British|England|English|Scotland|Scottish|Wales|Welsh|London|Starmer|Yorkshire|Leeds|Manchester|Liverpool|Birmingham|Glasgow|Edinburgh|Cardiff|Belfast)\b/],
   ["United States", /\b(US|U\.S\.|USA|America|Americans?|Trump|White House|Pentagon|Congress)\b/],
   ["Italy", /\b(Italy|Italian|Rome|Milan)\b/],
   ["France", /\b(France|French|Macron)\b/],
@@ -182,6 +182,21 @@ export function countriesIn(title: string): Set<string> {
   // "New South Wales" isn't Wales; "New England" may be Australia or the US.
   const t = title.replace(/New South Wales/g, "NSW").replace(/New England/g, "");
   return new Set(COUNTRIES.filter(([, re]) => re.test(t)).map(([name]) => name));
+}
+
+/** A crime or accident headline: "stabbing" is shared by every stabbing, so the place has to tell them apart. */
+const INCIDENT = /\b(stab(bed|bing|bings)?|shoot(ing|ings)?|shot|murder(ed|s)?|kill(ed|s|ing)?|dead|dies|died|death|crash(es)?|collision|blaze|assault(ed)?|attack(ed)?|charged|arrest(ed|s)?|missing|drown(ed|s|ing)?)\b/i;
+
+/**
+ * The places of an incident report whose headline names none ("Man charged over stabbing of councillor…"), from the
+ * start of its own description ("…West Yorkshire Police confirmed"). Other headlines keep their headline places only.
+ */
+export function placesOf(title: string, item: Item): { regions: Set<string>; countries: Set<string> } {
+  const regions = regionsIn(title);
+  const countries = countriesIn(title);
+  if (regions.size || countries.size || !INCIDENT.test(title) || !item.source.ai_input_allowed || !item.summary) return { regions, countries };
+  const text = item.summary.slice(0, 400);
+  return { regions: regionsIn(text), countries: countriesIn(text) };
 }
 
 /** A word that opens a headline or a clause, where every word is capitalised. */
@@ -337,8 +352,7 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
   for (const n of order) {
     const item = items[n]!;
     const headlineOnly = !item.source.ai_input_allowed || item.summary.length === 0;
-    const regions = regionsIn(titles[n]!);
-    const countries = options.separateRegions ? countriesIn(titles[n]!) : new Set<string>();
+    const { regions, countries } = options.separateRegions ? placesOf(titles[n]!, item) : { regions: regionsIn(titles[n]!), countries: new Set<string>() };
     const names = itemNames[n]!;
     let best: Working | null = null;
     let bestSim = 0;

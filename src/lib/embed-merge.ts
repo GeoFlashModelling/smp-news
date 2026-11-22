@@ -1,4 +1,4 @@
-import { clusterItems, countriesIn, leadClause, namesIn, regionsIn, type Cluster } from "./cluster.js";
+import { clusterItems, leadClause, namesIn, placesOf, type Cluster } from "./cluster.js";
 import { embedAllowed } from "./embed.js";
 import type { Item } from "./normalise.js";
 
@@ -87,8 +87,9 @@ export function mergeByEmbedding(items: Item[], clusters: Cluster[], vectors: (F
     const vecs: Float32Array[] = [];
     for (const index of indexes) {
       for (const name of nameSets[index] ?? []) if (!COMPETITION.has(name)) names.add(name);
-      for (const region of regionsIn(titles[index] ?? "")) regions.add(region);
-      for (const country of countriesIn(titles[index] ?? "")) countries.add(country);
+      const places = placesOf(titles[index] ?? "", items[index]!);
+      for (const region of places.regions) regions.add(region);
+      for (const country of places.countries) countries.add(country);
       const vec = vectors[index];
       if (vec) vecs.push(vec);
     }

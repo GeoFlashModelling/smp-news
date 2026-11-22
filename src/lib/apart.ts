@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { StorySummary } from "../ai/schema.js";
-import type { Cluster } from "./cluster.js";
+import { countriesIn, type Cluster } from "./cluster.js";
 import { saveState } from "./state-file.js";
 
 /**
@@ -10,7 +10,18 @@ import { saveState } from "./state-file.js";
  * next edition each is its own story.
  */
 const KEEP_DAYS = 4;
-const MIXED = /\b(unrelated|not related|no connection|separate (stories|events|reports|incidents|matters|issues)|different (stories|events|incidents|topics|matters)|distinct (stories|events|incidents))\b/i;
+// "separate stabbing incidents", "two separate attacks": up to two words may sit between.
+const MIXED = /\b(unrelated|not related|no connection|(separate|different|distinct) (\w+ ){0,2}(stories|events|reports|incidents|matters|issues|attacks|stabbings|shootings|crashes|cases))\b/i;
+/** "… in Melbourne and West Yorkshire": two places in different countries in one headline. */
+const IN_TWO_PLACES = /\bin ((?:\p{Lu}[\p{L}'’-]*\s?){1,3}) and ((?:\p{Lu}[\p{L}'’-]*\s?){1,3})/u;
+
+function inTwoCountries(headline: string): boolean {
+  const m = headline.match(IN_TWO_PLACES);
+  if (!m) return false;
+  const a = countriesIn(m[1]!.trim());
+  const b = countriesIn(m[2]!.trim());
+  return a.size > 0 && b.size > 0 && ![...a].some((x) => b.has(x));
+}
 
 interface State {
   /** "keyA keyB" (sorted report keys) → when the pair was last seen together. */
@@ -24,7 +35,7 @@ export interface Apart {
 
 /** The writer says the reports are about different things. */
 export function saysMixed(summary: StorySummary): boolean {
-  return MIXED.test(summary.headline) || summary.summary.slice(0, 2).some((c) => MIXED.test(c.text));
+  return MIXED.test(summary.headline) || inTwoCountries(summary.headline) || summary.summary.slice(0, 2).some((c) => MIXED.test(c.text));
 }
 
 export async function loadApart(file: string, now: Date): Promise<Apart> {
