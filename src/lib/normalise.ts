@@ -96,10 +96,49 @@ export function normalise(feeds: FeedSnapshot[], sources: Map<string, Source>, n
     }
   }
   const seen = new Set<string>();
-  return [...byKey.values()].filter((item) => {
+  const items = [...byKey.values()].filter((item) => {
     const sig = `${item.source.id}|${item.title.toLowerCase()}`;
     if (seen.has(sig)) return false;
     seen.add(sig);
     return true;
   });
+  stripBoilerplate(items);
+  return items;
+}
+
+const BOILERPLATE_WORDS = 5;
+const BOILERPLATE_MIN_ITEMS = 3;
+
+/**
+ * Cuts the text an outlet puts on every description ("ScienceAlert stories are written, fact-checked, and edited by
+ * humans…", "The post … appeared first on The Spectator Australia. What to read next: …"). Five words in a row found
+ * in at least half of one outlet's descriptions (three or more) start its boilerplate, and each description is cut
+ * there. Those words joined unrelated reports from one outlet into one story (22 Nov 2026: eight ScienceAlert reports).
+ */
+export function stripBoilerplate(items: Item[]): void {
+  const bySource = new Map<string, Item[]>();
+  for (const item of items) if (item.summary) bySource.set(item.source.id, [...(bySource.get(item.source.id) ?? []), item]);
+  for (const list of bySource.values()) {
+    if (list.length < BOILERPLATE_MIN_ITEMS) continue;
+    const grams = list.map((item) => shingles(item.summary));
+    const count = new Map<string, number>();
+    for (const g of grams) for (const key of g.keys()) count.set(key, (count.get(key) ?? 0) + 1);
+    const needed = Math.max(BOILERPLATE_MIN_ITEMS, Math.ceil(list.length / 2));
+    list.forEach((item, n) => {
+      let cut = Infinity;
+      for (const [key, at] of grams[n]!) if (count.get(key)! >= needed) cut = Math.min(cut, at);
+      if (cut !== Infinity) item.summary = item.summary.slice(0, cut).trim();
+    });
+  }
+}
+
+/** Each run of five words (lower case) and where its first occurrence starts. */
+function shingles(text: string): Map<string, number> {
+  const words = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  const out = new Map<string, number>();
+  for (let i = 0; i + BOILERPLATE_WORDS <= words.length; i++) {
+    const key = words.slice(i, i + BOILERPLATE_WORDS).map((w) => w[0].toLowerCase()).join(" ");
+    if (!out.has(key)) out.set(key, words[i]!.index);
+  }
+  return out;
 }

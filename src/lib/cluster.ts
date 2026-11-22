@@ -433,7 +433,10 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
         if (itemOnly && storyOnly) continue;
       }
       // One shared word is a coincidence: "guide" joined a WA Day Festival guide to Black Friday gift guides.
-      if (options.guards !== false && [...words[n]!].filter((t) => c.words.has(t)).length < 2) continue;
+      // Two shared words that name nothing are a coincidence too: "lose" and "licence" joined a sovereign citizen's gun
+      // licence to farmers' driving licences, "hard part" a Medicare plan to economic reform.
+      const common = [...words[n]!].filter((t) => c.words.has(t));
+      if (options.guards !== false && (common.length < 2 || (common.length === 2 && !common.some((t) => names.has(t) || c.names.has(t))))) continue;
       const sim = headlineOnly
         ? cosine(titleVecs[n]!, c.titleCentroid)
         : Math.max(cosine(fullVecs[n]!, c.fullCentroid), cosine(titleVecs[n]!, c.titleCentroid));

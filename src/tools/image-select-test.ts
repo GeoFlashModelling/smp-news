@@ -19,7 +19,7 @@ import { hostedName } from "../site/host-photos.js";
 import { medicalPhoto } from "../images/death.js";
 import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
-import type { Item } from "../lib/normalise.js";
+import { stripBoilerplate, type Item } from "../lib/normalise.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -185,6 +185,29 @@ await check("reports sharing only one word are two stories", () => {
   ];
   const groups = clusterItems(items).map((c) => c.items.map((i) => i.key).sort().join(""));
   assert.ok(groups.includes("bc") && groups.includes("a"), groups.join(" | "));
+});
+
+await check("two shared words that name nothing are two stories; two names are one", () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 10, 21, hour));
+  const item = (key: string, title: string, hour: number) => ({ key, title, summary: "", source: { id: key, ai_input_allowed: false }, published: at(hour) }) as unknown as Item;
+  const others = ["Reserve Bank holds rates steady", "Bushfire threatens homes near Margaret River", "New iPhone goes on sale in Sydney", "Swans sign midfielder from Geelong"];
+  const groups = (titles: string[]) =>
+    clusterItems([...titles, ...others].map((t, n) => item("abcdef"[n]!, t, n + 1)))
+      .map((c) => c.items.map((i) => i.key).sort().join(""))
+      .filter((g) => /[ab]/.test(g));
+  assert.deepEqual(groups(["The push for tougher vape restrictions", "The case for tougher scooter restrictions"]).sort(), ["a", "b"]);
+  assert.deepEqual(groups(["‘Fragile’ Chelsea must toughen up after Leeds humiliation, admits Xabi Alonso", "How to watch Chelsea vs Leeds: Live streams, TV channels & kick-off time"]), ["ab"]);
+});
+
+await check("an outlet's boilerplate is cut from its descriptions, and only where most of them carry it", () => {
+  const item = (id: string, summary: string) => ({ source: { id }, summary }) as unknown as Item;
+  const tail = " ScienceAlert stories are written, fact-checked, and edited by humans. Don't miss a story.";
+  const items = [item("sa", `Cockroaches at night.${tail}`), item("sa", `Cancer vanished.${tail}`), item("sa", `Screen time and brains.${tail}`), item("sa", "No tail here at all, just a story."), item("x", `Other outlet.${tail}`)];
+  stripBoilerplate(items);
+  assert.deepEqual(items.map((i) => i.summary), ["Cockroaches at night.", "Cancer vanished.", "Screen time and brains.", "No tail here at all, just a story.", `Other outlet.${tail}`]);
+  const two = [item("y", `A.${tail}`), item("y", `B.${tail}`)];
+  stripBoilerplate(two);
+  assert.equal(two[0]!.summary, `A.${tail}`);
 });
 
 await check("a fatal stabbing and a stabbing with a man in hospital, in one city, are two stories", () => {
