@@ -1,7 +1,7 @@
 import type { Story } from "../lib/stories.js";
 import { USER_AGENT } from "../lib/http.js";
 import type { ImageCache } from "./cache.js";
-import { findFiles, notToShow, type Photo } from "./wikimedia.js";
+import { findFiles, notToShow, safeDecode, type Photo } from "./wikimedia.js";
 
 /**
  * Named things in a story, looked up on Wikidata (free, no key): people, companies, places, venues, products. Names
@@ -198,7 +198,7 @@ function sparqlQuery(names: string[]): string {
 } GROUP BY ?name ?item ?label ?desc ?links`;
 }
 
-const fileName = (url: string) => decodeURIComponent(url.split("/").pop() ?? "").replace(/_/g, " ");
+const fileName = (url: string) => safeDecode(url.split("/").pop() ?? "").replace(/_/g, " ");
 
 async function lookupBatch(names: string[]): Promise<Map<string, WikidataItem[]>> {
   const res = await fetch(SPARQL, {

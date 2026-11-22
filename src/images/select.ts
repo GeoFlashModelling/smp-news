@@ -355,12 +355,24 @@ export async function selectPhotos(
     };
 
     // Front-page stories start first; each worker takes the next story in reading order.
+    // One story's error (a malformed file name crashed a whole machine, 22 Nov 2026) costs only that story its photo.
+    const alone = async (story: Story, step: () => Promise<void> | undefined) => {
+      try {
+        await step();
+      } catch (err) {
+        trace.why[story.id] = `none: error ${err instanceof Error ? err.message : String(err)}`;
+        console.log(`Picture for ${story.id} failed: ${err instanceof Error ? err.message : err}`);
+      }
+    };
     let next = 0;
     const worker = async () => {
-      while (next < owned.length) await choose(owned[next++]!);
+      while (next < owned.length) {
+        const story = owned[next++]!;
+        await alone(story, () => choose(story));
+      }
     };
     await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, owned.length) }, worker));
-    for (const story of owned) await standIns.get(story.id)?.();
+    for (const story of owned) await alone(story, () => standIns.get(story.id)?.());
     if (minutes > 0) {
       const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
       console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);

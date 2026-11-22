@@ -60,9 +60,18 @@ export const FREE_LICENCE = /^(CC0|CC BY(-SA)? \d(\.\d)?( \w+)?|Public domain|PD
 /** Lead images and search results that aren't news pictures. */
 export const NOT_A_PHOTO = /\b(logo|flag|coat[_ ]of[_ ]arms|seal[_ ]of|emblem|map|locator|location|projection|hemisphere|LamAz|orthographic|signature|diagram|chart|icon|wordmark|banner|svg)\b/i;
 
+/** Decodes a file address; a plain file name with a "%" in it ("100% wool.jpg") is not encoded and stays as it is. */
+export function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
 /** A file (name or URL) that is a map, logo or diagram; run-together place names ("ChinaDaqingLindian.png") are locator maps. */
 export function notAPhotoFile(file: string): boolean {
-  const name = decodeURIComponent(file.split("?")[0]!.split("/").pop()!).replace(/^\d+px-/, "");
+  const name = safeDecode(file.split("?")[0]!.split("/").pop()!).replace(/^\d+px-/, "");
   return NOT_A_PHOTO.test(name.replace(/_/g, " ")) || /^(\p{Lu}\p{Ll}+){3,}\.(png|gif)$/u.test(name);
 }
 

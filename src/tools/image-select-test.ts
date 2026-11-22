@@ -22,7 +22,7 @@ import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
 import { stripBoilerplate, type Item } from "../lib/normalise.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
 import { reviewList } from "../site/review.js";
-import type { Photo } from "../images/wikimedia.js";
+import { notAPhotoFile, safeDecode, type Photo } from "../images/wikimedia.js";
 
 const NOW = new Date("2026-11-20T12:00:00Z");
 
@@ -329,6 +329,9 @@ await check("a pool lists its categories in turn, so a big first category leaves
   // Economy's "Money" (141 files) filled all 160 listed, so wallets and bank branches were never seen.
   assert.deepEqual(takeTurns([["m1", "m2", "m3"], ["w1"], ["c1", "c2"]]), ["m1", "w1", "c1", "m2", "c2", "m3"]);
   assert.deepEqual(takeTurns([]), []);
+  // A file name with a bare "%" is not an address: it crashed a picture machine ("URI malformed").
+  assert.equal(notAPhotoFile("100% Pure circuit board.jpg"), false);
+  assert.equal(safeDecode("Chip_%E2%80%93_close-up.jpg"), "Chip_–_close-up.jpg");
 });
 
 await check("airlifted to hospital is an accident, not Health", () => {
