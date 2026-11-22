@@ -152,6 +152,20 @@ await check("a stabbing abroad does not join a Melbourne stabbing on the shared 
   assert.ok(!groups.some((g) => g.includes("c") && g.length > 1), groups.join(" | "));
 });
 
+await check("a fatal stabbing and a stabbing with a man in hospital, in one city, are two stories", () => {
+  const at = (hour: number) => new Date(Date.UTC(2026, 10, 21, hour));
+  const item = (key: string, title: string, hour: number) => ({ key, title, summary: "", source: { id: key, ai_input_allowed: true }, published: at(hour) }) as unknown as Item;
+  const items = [
+    item("a", "Man in hospital after stabbing in Melbourne CBD", 1),
+    item("b", "Man fighting for life after stabbing in Melbourne CBD", 2),
+    item("c", "Man dead after stabbing in Melbourne CBD", 3),
+    item("d", "Man dead after stabbing in Melbourne CBD, teens arrested", 4),
+  ];
+  const groups = clusterItems(items).map((c) => c.items.map((i) => i.key).sort().join(""));
+  assert.ok(groups.includes("cd"), groups.join(" | "));
+  assert.ok(!groups.some((g) => /[ab]/.test(g) && /[cd]/.test(g)), groups.join(" | "));
+});
+
 await check("a story the writer calls mixed is split apart from the next edition", () => {
   const claim = (text: string) => ({ text, cites: [] });
   const summary = (headline: string, first = "") => ({ headline, summary: first ? [claim(first)] : [], agreed: [], differences: [], only_reported_by: [], conflicts: [] });

@@ -1,4 +1,4 @@
-import { clusterItems, leadClause, namesIn, placesOf, type Cluster } from "./cluster.js";
+import { clusterItems, leadClause, namesIn, outcomeOf, placesOf, type Cluster } from "./cluster.js";
 import { embedAllowed } from "./embed.js";
 import type { Item } from "./normalise.js";
 
@@ -26,6 +26,8 @@ interface Side {
   regions: Set<string>;
   countries: Set<string>;
   names: Set<string>;
+  /** "died" or "survived" as the group's incident reports say; a died-only group doesn't join a survived-only one. */
+  outcomes: Set<string>;
 }
 
 const sameName = (a: string, b: string) => a.length >= 6 && b.length >= 6 && a.slice(0, 6) === b.slice(0, 6);
@@ -84,16 +86,19 @@ export function mergeByEmbedding(items: Item[], clusters: Cluster[], vectors: (F
     const names = new Set<string>();
     const regions = new Set<string>();
     const countries = new Set<string>();
+    const outcomes = new Set<string>();
     const vecs: Float32Array[] = [];
     for (const index of indexes) {
       for (const name of nameSets[index] ?? []) if (!COMPETITION.has(name)) names.add(name);
+      const outcome = outcomeOf(titles[index] ?? "", items[index]!);
+      if (outcome) outcomes.add(outcome);
       const places = placesOf(titles[index] ?? "", items[index]!);
       for (const region of places.regions) regions.add(region);
       for (const country of places.countries) countries.add(country);
       const vec = vectors[index];
       if (vec) vecs.push(vec);
     }
-    return { cluster, vec: mean(vecs), vecs, regions, countries, names };
+    return { cluster, vec: mean(vecs), vecs, regions, countries, names, outcomes };
   });
 
   // Average against average first. Then closest headlines: a small group can match part of a large one while the
@@ -114,6 +119,7 @@ function mayJoin(a: Side, b: Side): boolean {
   if (Math.min(a.cluster.items.length, b.cluster.items.length) > MAX_SMALLER) return false;
   if (a.cluster.first.getTime() - b.cluster.last.getTime() > WINDOW_MS || b.cluster.first.getTime() - a.cluster.last.getTime() > WINDOW_MS) return false;
   if (disjoint(a.regions, b.regions)) return false;
+  if (a.outcomes.size === 1 && b.outcomes.size === 1 && !shares(a.outcomes, b.outcomes)) return false;
   const shared = shares(a.names, b.names) || shares(a.countries, b.countries);
   if (!shared && (disjoint(a.names, b.names) || disjoint(a.countries, b.countries))) return false;
   return !contestBlocks(a, b);
@@ -149,6 +155,7 @@ function join(keep: Side, drop: Side): void {
   if (drop.cluster.first < keep.cluster.first) keep.cluster.first = drop.cluster.first;
   if (drop.cluster.last > keep.cluster.last) keep.cluster.last = drop.cluster.last;
   for (const name of drop.names) keep.names.add(name);
+  for (const outcome of drop.outcomes) keep.outcomes.add(outcome);
   for (const region of drop.regions) keep.regions.add(region);
   for (const country of drop.countries) keep.countries.add(country);
   keep.vecs.push(...drop.vecs);

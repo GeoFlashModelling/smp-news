@@ -199,6 +199,38 @@ export function placesOf(title: string, item: Item): { regions: Set<string>; cou
   return { regions: regionsIn(text), countries: countriesIn(text) };
 }
 
+const DIED = /\b(dead|dies|died|death|killed|kills|fatal(ly)?|(?<!attempted )murder(ed)?|body)\b/i;
+const SURVIVED = /\b(hospital|critical|fighting for life|injured|injuries|wounded|survives?|recovering)\b/i;
+
+/**
+ * Whether an incident report says the victim died or survived. A round-up that says both ("One dead, one critical in
+ * separate stabbings") says neither. Two stabbings in one city on one day: the fatal one and the one where a man is in
+ * hospital are different events.
+ */
+export function outcomeOf(title: string, item: Item): "died" | "survived" | null {
+  if (!INCIDENT.test(title) && !SURVIVED.test(title)) return null;
+  const read = (text: string) => {
+    const died = DIED.test(text);
+    const survived = SURVIVED.test(text);
+    return died === survived ? null : died ? "died" : "survived";
+  };
+  const fromTitle = read(title);
+  if (fromTitle || DIED.test(title)) return fromTitle;
+  return item.source.ai_input_allowed && item.summary ? read(item.summary.slice(0, 200)) : null;
+}
+
+/** A report saying one outcome doesn't join a story whose reports only say the other. */
+export function outcomeConflicts(outcome: "died" | "survived" | null, story: Iterable<"died" | "survived" | null>): boolean {
+  if (!outcome) return false;
+  let same = false;
+  let other = false;
+  for (const o of story) {
+    if (o === outcome) same = true;
+    else if (o) other = true;
+  }
+  return other && !same;
+}
+
 /** A word that opens a headline or a clause, where every word is capitalised. */
 const CLAUSE_START = /^|[:.?!|—–]\s+|\s[-–]\s|["“‘']/;
 
@@ -319,6 +351,7 @@ interface Working extends Cluster {
   countries: Set<string>;
   /** Names in the story's headlines, with how many headlines name each. */
   names: Map<string, number>;
+  outcomes: ("died" | "survived" | null)[];
   titleSum: Vec;
   fullSum: Vec;
   titleCentroid: Vec;
@@ -354,12 +387,14 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
     const headlineOnly = !item.source.ai_input_allowed || item.summary.length === 0;
     const { regions, countries } = options.separateRegions ? placesOf(titles[n]!, item) : { regions: regionsIn(titles[n]!), countries: new Set<string>() };
     const names = itemNames[n]!;
+    const outcome = options.guards !== false ? outcomeOf(titles[n]!, item) : null;
     let best: Working | null = null;
     let bestSim = 0;
     for (const c of clusters) {
       if (item.published.getTime() - c.last.getTime() > windowMs) continue;
       if (c.items.some((m) => m.source.id === item.source.id && m.title === item.title)) continue;
       if (options.separateRegions && disjoint(regions, c.regions)) continue;
+      if (outcomeConflicts(outcome, c.outcomes)) continue;
       // Different names or countries keep a report out, unless it shares any name or country with the story: a big
       // story's headlines mention other countries and people in passing.
       const mineAll = options.guards === false ? names : notable(names);
@@ -393,6 +428,7 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
       for (const r of regions) best.regions.add(r);
       for (const x of countries) best.countries.add(x);
       for (const x of names) best.names.set(x, (best.names.get(x) ?? 0) + 1);
+      best.outcomes.push(outcome);
       if (item.published > best.last) best.last = item.published;
       addInto(best.titleSum, titleVecs[n]!);
       addInto(best.fullSum, fullVecs[n]!);
@@ -405,6 +441,7 @@ export function clusterItems(items: Item[], options: ClusterOptions = DEFAULT_CL
         regions,
         countries,
         names: new Map([...names].map((x) => [x, 1])),
+        outcomes: [outcome],
         items: [item],
         first: item.published,
         last: item.published,
