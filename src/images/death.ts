@@ -22,7 +22,7 @@ const MEDICAL: { match: RegExp; files: string[]; caption: string; region?: Recor
   { match: /\binjur(y|ies|ed)\b|\bfall\b|\bfell\b|\bcrash(ed)?\b|\baccident\b|\bcollision\b|\bcollid(e|es|ed|ing)\b|\b(hit|run over) by (a |an )?(car|ute|truck|vehicle|train|bus)\b|\bdrown(s|ed|ing)?\b|\bstruck\b/i, files: Object.values(AMBULANCE).flat(), caption: "an ambulance", region: AMBULANCE },
   { match: /\bcancer\b|\btumou?r\b|\bleuka?emia\b|\blymphoma\b|\bmelanoma\b/i, files: ["Linear Accelerator - Elekta Compact model.jpg"], caption: "a radiotherapy machine" },
   { match: /\bheart\b|\bcardiac\b|\bstroke\b/i, files: ["Vital signs monitor display.jpg"], caption: "a hospital vital signs monitor" },
-  { match: /./, files: ["Stethoscope-2.jpg", "Black Stethoscope.jpg", "2023 Stetoskop.jpg", "Doctors stethoscope 1.jpg", "Doctors stethoscope 2.jpg", "Littmann Stethoscope.jpg", "Medical stethoscope.jpg", "Stethoscope (24345163006).jpg"], caption: "a stethoscope" },
+  { match: /./, files: ["Stethoscope-2.jpg", "Black Stethoscope.jpg", "2023 Stetoskop.jpg", "Doctors stethoscope 1.jpg", "Doctors stethoscope 2.jpg", "Littmann Stethoscope.jpg", "Medical stethoscope.jpg", "Stethoscope (24345163006).jpg", "My stethoscope.jpg", "Mystethoscope.jpg", "Stethoscope-ja-2019.jpg"], caption: "a stethoscope" },
 ];
 
 /** "Man dead, another arrested", "Arrest after man's death", "One person killed in crash", "Woman found dead". */

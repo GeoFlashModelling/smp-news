@@ -322,7 +322,7 @@ await check("two crash deaths each get an ambulance, their own region's first (2
   assert.equal(medicalPhoto(reports(["Veteran NSW politician Fred Nile dies at 92"])).caption, "a stethoscope");
   // Once its own row is all shown, a death falls back to the stethoscopes (a measles death had none on 22 Nov 2026).
   assert.deepEqual(medicalRows(wa).map((r) => r.caption), [row.caption, "a stethoscope"]);
-  assert.ok(medicalRows(reports(["Fred Nile dies at 92"])).length === 1 && medicalRows(reports(["Fred Nile dies at 92"]))[0]!.files.length >= 8);
+  assert.ok(medicalRows(reports(["Fred Nile dies at 92"])).length === 1 && medicalRows(reports(["Fred Nile dies at 92"]))[0]!.files.length >= 11);
 });
 
 await check("a pool lists its categories in turn, so a big first category leaves room for the rest (22 Nov 2026)", () => {
