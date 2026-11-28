@@ -1,7 +1,7 @@
 import { toPlainText } from "./feed-parse.js";
 import { USER_AGENT } from "./http.js";
 import { isAllowed, parseRobots, type Robots } from "./robots.js";
-import type { Item } from "./normalise.js";
+import { canonicalUrl, type Item } from "./normalise.js";
 
 /**
  * Full article text for sources whose terms allow it (`full_text_allowed`, step 2.2b): the free article page, with
@@ -53,9 +53,26 @@ export function articleText(html: string): string {
   return kept.join("\n");
 }
 
-/** The article's text, or null when the source doesn't allow it, robots.txt disallows the page, or it can't be read. */
+/** Article text from the feeds of sources with full_text_allowed, by canonical link: this run's memory only. */
+const feedArticles = new Map<string, string>();
+
+/** Keeps the article bodies a permitted source's feed carries (`feedBodies`), so its page need not be fetched. */
+export function rememberFeedArticles(bodies: Map<string, string>): void {
+  for (const [link, html] of bodies) {
+    const key = canonicalUrl(link);
+    const text = key ? articleText(`<article>${html}</article>`) : "";
+    if (key && text.length >= MIN_PARAGRAPH_CHARS * 3) feedArticles.set(key, text);
+  }
+}
+
+/**
+ * The article's text: from the outlet's feed when it carries the article, else its page. Null when the source doesn't
+ * allow it, robots.txt disallows the page, or it can't be read.
+ */
 export async function fetchArticle(item: Item): Promise<string | null> {
   if (!item.source.full_text_allowed || item.source.paywall === "paywalled") return null;
+  const fromFeed = feedArticles.get(item.url);
+  if (fromFeed) return fromFeed;
   try {
     const url = new URL(item.url);
     if (!isAllowed(await robotsFor(url.origin), USER_AGENT, url.href)) return null;

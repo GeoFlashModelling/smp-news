@@ -1,5 +1,6 @@
 import type { Feed, Source } from "../config/sources.js";
-import { parseFeed, type FeedItem } from "./feed-parse.js";
+import { rememberFeedArticles } from "./article.js";
+import { feedBodies, parseFeed, type FeedItem } from "./feed-parse.js";
 import { FEED_ACCEPT, USER_AGENT, mapLimit } from "./http.js";
 
 const TIMEOUT_MS = 20_000;
@@ -25,7 +26,9 @@ async function fetchFeed(source: Source, feed: Feed): Promise<FeedSnapshot> {
       redirect: "follow",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    const items = res.ok ? parseFeed(await res.text()) : [];
+    const xml = res.ok ? await res.text() : "";
+    const items = res.ok ? parseFeed(xml) : [];
+    if (res.ok && source.full_text_allowed) rememberFeedArticles(feedBodies(xml));
     const problem = !res.ok ? `HTTP ${res.status}` : items.length === 0 ? "no items" : null;
     return { ...base, status: res.status, ok: problem === null, problem, latency_ms: Date.now() - started, items };
   } catch (err) {

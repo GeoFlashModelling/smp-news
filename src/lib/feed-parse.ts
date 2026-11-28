@@ -14,7 +14,7 @@ export interface FeedItem {
   caption?: string;
 }
 
-/** Full article bodies (`content:encoded`, Atom `<content>`) are never read here, even for sources with full_text_allowed. */
+/** Full article bodies (`content:encoded`, Atom `<content>`) are never part of an item; see `feedBodies`. */
 const SUMMARY_MAX_CHARS = 800;
 
 const NAMED_ENTITIES: Record<string, string> = {
@@ -87,10 +87,28 @@ function photoCaption(block: string): string {
   return text.length > 240 ? text.slice(0, 240).trim() : text;
 }
 
+const itemBlocks = (xml: string) =>
+  [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi), ...xml.matchAll(/<entry[\s>][\s\S]*?<\/entry>/gi)].map((m) => m[0]);
+
+/**
+ * Each item's full article body as HTML (`content:encoded`, Atom `<content>`), keyed by its link. Read only for
+ * sources with full_text_allowed (`rememberFeedArticles` in article.ts), and never part of a FeedItem.
+ */
+export function feedBodies(xml: string): Map<string, string> {
+  const bodies = new Map<string, string>();
+  for (const block of itemBlocks(xml)) {
+    const link = tagText(block, ["link"]) ?? atomLink(block) ?? tagText(block, ["guid"]);
+    const body = /<(content:encoded|content)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/i.exec(block)?.[2];
+    if (!link || !body) continue;
+    const html = unwrapCdata(body);
+    bodies.set(link, /&lt;\/?[a-z]/i.test(html) ? decodeEntities(html) : html);
+  }
+  return bodies;
+}
+
 export function parseFeed(xml: string): FeedItem[] {
-  const blocks = [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/gi), ...xml.matchAll(/<entry[\s>][\s\S]*?<\/entry>/gi)].map((m) => m[0]);
   const items: FeedItem[] = [];
-  for (const block of blocks) {
+  for (const block of itemBlocks(xml)) {
     const title = tagText(block, ["title"]) ?? "";
     const link = tagText(block, ["link"]) ?? atomLink(block) ?? tagText(block, ["guid"]) ?? "";
     if (!title && !link) continue;

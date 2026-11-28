@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mergePictureWork } from "../images/merge.js";
-import { parseFeed } from "../lib/feed-parse.js";
+import { feedBodies, parseFeed } from "../lib/feed-parse.js";
+import { fetchArticle, rememberFeedArticles } from "../lib/article.js";
 import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
 import { blocked, canStore, emptyLibrary, fileKey, freeStandIns, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
@@ -884,6 +885,19 @@ await check("a feed caption is kept and a media description is not treated as on
   assert.equal(items[0]?.summary.includes("ABC lede"), false);
   assert.equal(items[1]?.caption, "");
   assert.equal(items[0]?.summary.includes("secret.jpg"), false);
+});
+
+await check("a permitted source's article comes from its feed, and only for a source with full-text permission", async () => {
+  const para = "A paragraph of the article with enough words to count as body text for the writer.";
+  const xml = `<rss><channel><item><title>T</title><link>https://feed.example/a?utm_source=rss</link>
+<description>Short lede</description>
+<content:encoded><![CDATA[<p>${para} One.</p><p>${para} Two.</p><p>${para} Three.</p>]]></content:encoded>
+</item></channel></rss>`;
+  assert.equal(JSON.stringify(parseFeed(xml)).includes("Three"), false);
+  rememberFeedArticles(feedBodies(xml));
+  const item = (allowed: boolean) => ({ url: "https://feed.example/a", source: { full_text_allowed: allowed } }) as unknown as Item;
+  assert.match((await fetchArticle(item(true))) ?? "", /One\.[\s\S]*Three\./);
+  assert.equal(await fetchArticle(item(false)), null);
 });
 
 await check("the desk and the edition treat a thumbnail and the full file as the same picture", () => {
