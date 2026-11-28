@@ -271,7 +271,7 @@ export async function prefetchEntities(stories: Story[], cache: ImageCache): Pro
   await wikidataItems(stories.flatMap((s) => [...storyNames(s).keys()]), cache);
 }
 
-const AUSTRALIAN_SECTIONS = /^(australia|local-|politics|business|sport)/;
+const AUSTRALIAN_SECTIONS = /^(australia|local-|politics|mining|sport)/;
 const AUSTRALIAN_WORDS = /\b(Australia|Australian|New South Wales|Victoria|Queensland|Tasmania|Perth|Sydney|Melbourne|Brisbane|Adelaide|Hobart|Darwin|Canberra)\b/;
 const inAustralia = (item: WikidataItem) => item.lat !== undefined && item.lon !== undefined && item.lat < -9 && item.lat > -45 && item.lon > 112 && item.lon < 160;
 const DESCRIPTION_STOP = new Set(
@@ -281,7 +281,7 @@ const DESCRIPTION_STOP = new Set(
 const ROLE_BY_SECTION: [RegExp, RegExp][] = [
   [/^sport$/, /\b(player|footballer|cricketer|athlete|coach|tennis|golfer|swimmer|cyclist|driver|jockey|boxer|sprinter|rugby|basketball|netball|umpire|referee|captain)\b/i],
   [/^(politics|australia|world|local-|new-zealand)/, /\b(politician|minister|premier|senator|president|prime minister|member of|leader|governor|mayor|diplomat|monarch|king|queen)\b/i],
-  [/^(business|tech|science-tech)$/, /\b(businessman|businesswoman|entrepreneur|executive|chief executive|ceo|founder|investor|billionaire|economist|engineer|scientist)\b/i],
+  [/^(mining|tech|gaming|science-tech)$/, /\b(businessman|businesswoman|entrepreneur|executive|chief executive|ceo|founder|investor|billionaire|economist|engineer|scientist)\b/i],
   [/^entertainment$/, /\b(actor|actress|singer|musician|rapper|director|producer|comedian|presenter|host|writer|author|model|dancer|band)\b/i],
 ];
 

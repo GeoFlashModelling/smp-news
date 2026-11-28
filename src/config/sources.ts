@@ -30,15 +30,19 @@ export const SECTIONS = [
   "new-zealand",
   "world",
   "politics",
-  "business",
+  "mining",
   "sport",
   "science-tech",
   "tech",
+  "gaming",
   "entertainment",
   "feel-good",
 ] as const;
-/** Sections where a source may have no political lean (it is then left out of the coverage bar). */
-export const NON_POLITICAL_SECTIONS: readonly Section[] = ["sport", "science-tech", "tech", "entertainment", "feel-good"];
+/**
+ * Sections where a source may have no political lean (it is then left out of the coverage bar). Mining's trade press
+ * (Mining Weekly, International Mining) has no rating; its stories' politics come through the general outlets.
+ */
+export const NON_POLITICAL_SECTIONS: readonly Section[] = ["sport", "mining", "science-tech", "tech", "gaming", "entertainment", "feel-good"];
 
 export type Lean = (typeof LEANS)[number];
 export type BarLean = "left" | "centre" | "right";

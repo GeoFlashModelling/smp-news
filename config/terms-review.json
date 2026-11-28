@@ -1,5 +1,5 @@
 {
-  "reviewed_at": "2026-11-10T22:15:11.704Z",
+  "reviewed_at": "2026-11-28T05:21:20.790Z",
   "user_agent": "SMPNewsBot/0.1 (+https://thesmpnews.com)",
   "results": [
     {
@@ -236,11 +236,21 @@
       "robots_status": 200,
       "feeds_allowed": true,
       "blocked_feeds": [],
-      "ai_agents_blocked": [],
+      "ai_agents_blocked": [
+        "GPTBot",
+        "ClaudeBot",
+        "CCBot",
+        "Google-Extended",
+        "Applebot-Extended",
+        "Bytespider",
+        "meta-externalagent"
+      ],
       "content_signal_ai_input": null,
       "collection_banned": false,
       "ai_use_banned": false,
-      "notices": []
+      "notices": [
+        "AI crawlers and AI-training opt-out tokens"
+      ]
     },
     {
       "source": "good-news-network",
@@ -466,14 +476,21 @@
       "feeds_allowed": true,
       "blocked_feeds": [],
       "ai_agents_blocked": [
+        "GPTBot",
         "ClaudeBot",
-        "Bytespider"
+        "CCBot",
+        "Google-Extended",
+        "Applebot-Extended",
+        "Bytespider",
+        "meta-externalagent"
       ],
       "content_signal_ai_input": null,
       "collection_banned": false,
       "ai_use_banned": false,
       "notices": [
-        "Deny AI scrapers and aggressive SEO bots"
+        "include providing AI-generated search summaries.",
+        "ai-input: inputting content into one or more AI models (e.g., retrieval",
+        "generative AI search answers)."
       ]
     },
     {
@@ -572,7 +589,9 @@
       "content_signal_ai_input": null,
       "collection_banned": false,
       "ai_use_banned": false,
-      "notices": []
+      "notices": [
+        "Opt out of AI training on all content (proposed shared standard; a request, not a block)"
+      ]
     },
     {
       "source": "1news-nz",
@@ -1000,7 +1019,8 @@
       "ai_agents_blocked": [
         "ClaudeBot",
         "CCBot",
-        "Bytespider"
+        "Bytespider",
+        "meta-externalagent"
       ],
       "content_signal_ai_input": null,
       "collection_banned": false,
@@ -1105,7 +1125,6 @@
         "GPTBot",
         "ClaudeBot",
         "CCBot",
-        "Google-Extended",
         "Applebot-Extended",
         "Bytespider"
       ],
@@ -1790,6 +1809,440 @@
       "feeds_allowed": true,
       "blocked_feeds": [],
       "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "mining-com-au",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "small-caps",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "market-herald",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "GPTBot"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "northern-miner",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "canadian-mining-journal",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "mining-technology",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "GPTBot"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "international-mining",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "emj",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "GPTBot",
+        "ClaudeBot",
+        "CCBot",
+        "Google-Extended",
+        "Applebot-Extended",
+        "PerplexityBot",
+        "Bytespider",
+        "meta-externalagent"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "mongabay-mining",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "investing-news",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "rigzone",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "oilprice",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "GPTBot",
+        "ClaudeBot",
+        "CCBot",
+        "Applebot-Extended",
+        "Bytespider",
+        "meta-externalagent"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "pc-gamer",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "Applebot-Extended",
+        "Bytespider",
+        "meta-externalagent"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": [
+        "AI crawlers"
+      ]
+    },
+    {
+      "source": "gamesradar",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "Applebot-Extended",
+        "Bytespider",
+        "meta-externalagent"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": [
+        "AI crawlers"
+      ]
+    },
+    {
+      "source": "vgc",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "kotaku",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "CCBot",
+        "Bytespider",
+        "meta-externalagent"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": [
+        "Disallow AI training data collection"
+      ]
+    },
+    {
+      "source": "destructoid",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "siliconera",
+      "robots_status": 403,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "nintendo-life",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "push-square",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "pure-xbox",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "game-informer",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "insider-gaming",
+      "robots_status": 403,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "dexerto",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "GPTBot",
+        "ClaudeBot",
+        "CCBot",
+        "Applebot-Extended",
+        "Bytespider"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": [
+        "Block AI content scrapers"
+      ]
+    },
+    {
+      "source": "gematsu",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "gamingbolt",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "game-developer",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "GPTBot",
+        "ClaudeBot",
+        "CCBot",
+        "Applebot-Extended",
+        "Bytespider",
+        "meta-externalagent"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "techraptor",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": [
+        "We're fine with crawlers of many kinds, but not using our content for financial gain. Looking at you AI Crawlers."
+      ]
+    },
+    {
+      "source": "gameranx",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "esports-insider",
+      "robots_status": 403,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "press-start",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": []
+    },
+    {
+      "source": "checkpoint-gaming",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "GPTBot",
+        "ClaudeBot",
+        "CCBot",
+        "Google-Extended",
+        "Applebot-Extended",
+        "Bytespider",
+        "meta-externalagent"
+      ],
+      "content_signal_ai_input": null,
+      "collection_banned": false,
+      "ai_use_banned": false,
+      "notices": [
+        "include providing AI-generated search summaries.",
+        "ai-input: inputting content into one or more AI models (e.g., retrieval",
+        "generative AI search answers)."
+      ]
+    },
+    {
+      "source": "stevivor",
+      "robots_status": 200,
+      "feeds_allowed": true,
+      "blocked_feeds": [],
+      "ai_agents_blocked": [
+        "GPTBot",
+        "CCBot",
+        "Google-Extended"
+      ],
       "content_signal_ai_input": null,
       "collection_banned": false,
       "ai_use_banned": false,

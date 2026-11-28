@@ -20,9 +20,17 @@ const SHOPPING =
 const PUZZLE = /\b(crosswords?|sudoku|wordle)\b/i;
 const SPONSORED = /\/(sponsored|sponsored-content|partner-content|advertorial)\//i;
 
-/** Shopping posts (discounts, gift guides, coupon codes), puzzles and paid content that feeds mix in with news. */
+/**
+ * Players' guides from the gaming outlets ("Grand Theft Auto 6 complete walkthrough hub", "All Snapmatic Animal
+ * locations in GTA 6", "WoW Forever Razorfen Downs quests guide"): four outlets' guides to one game joined as a story
+ * on 28 Nov 2026. Only for gaming feeds: "guide" and "locations" are news words elsewhere.
+ */
+const GAME_GUIDE =
+  /\b(walkthrough|guides?|tier list|cheats?|all [\w\s'’:-]{1,60} locations|where to (find|get|buy)|how to (get|unlock|beat|find|complete|farm|solve|start|play|fix|catch|craft|build)|best (builds?|loadouts?|settings|classes|weapons|decks?)|codes? \((\w+ )?20\d\d\)|codes? for \w+ 20\d\d|answers? (today|for)|ending explained)\b|^site news\b/i;
+
+/** Shopping posts (discounts, gift guides, coupon codes), puzzles, players' guides and paid content that feeds mix in with news. */
 function isNotNews(item: Item): boolean {
-  return SHOPPING.test(item.title) || PUZZLE.test(item.title) || SPONSORED.test(item.url);
+  return SHOPPING.test(item.title) || PUZZLE.test(item.title) || SPONSORED.test(item.url) || (item.sections.includes("gaming") && GAME_GUIDE.test(item.title));
 }
 
 /** Items not matched by the takedown list, and not shopping posts, puzzles or sponsored content. */

@@ -33,7 +33,7 @@ export interface Story {
   writeup?: StoryWriteup;
 }
 
-const SECTION_PRIORITY: readonly Section[] = [...LOCAL_SECTIONS, "australia", "new-zealand", "politics", "world", "business", "tech", "science-tech", "sport", "entertainment", "feel-good"];
+const SECTION_PRIORITY: readonly Section[] = [...LOCAL_SECTIONS, "australia", "new-zealand", "politics", "world", "mining", "tech", "gaming", "science-tech", "sport", "entertainment", "feel-good"];
 /**
  * A story's weight halves every 8 hours from its first report. Measured from the latest report instead, big stories
  * that some outlet keeps re-posting stayed on top for two days.
@@ -135,7 +135,9 @@ const TOPIC_PATHS: readonly [RegExp, Section][] = [
   [/\/(sport|sports|football|soccer)\//, "sport"],
   // Not "/tv/": the Independent files its news videos there.
   [/\/(entertainment|celebrity|celebrity-gossip|showbiz|movies|film|music|books|royals)\//, "entertainment"],
-  [/\/(business|markets|companies|money)\//, "business"],
+  // The West files mining under /business/mining/; other business pages keep their place section (owner, 28 Nov 2026).
+  [/\/(mining|resources|oil-and-gas)\//, "mining"],
+  [/\/(gaming|video-games|games)\//, "gaming"],
   [/\/(tech|technology)\//, "tech"],
   [/\/science\//, "science-tech"],
 ];
@@ -170,9 +172,10 @@ const MAX_INFORMATIVE_SECTIONS = 2;
  */
 function itemSections(item: Item, text: string): readonly Section[] {
   const path = pathOf(item.url);
-  // A feed labelled with two topics (the AFR's Business and Politics): the folder in the address says which one.
+  // A feed labelled with a topic and something else (the AFR's Australia and Politics): the folder in the address
+  // says which one.
   const topics = item.sections.filter((s) => !PLACE_SECTIONS.has(s) && s !== "new-zealand");
-  if (topics.length >= 2) {
+  if (topics.length >= 1 && item.sections.length >= 2) {
     const chosen = [...TOPIC_PATHS, POLITICS_PATH].find(([re, s]) => re.test(path) && topics.includes(s))?.[1];
     if (chosen) return [chosen];
   }
@@ -215,6 +218,13 @@ export function shownTitle(story: Story): string {
 /** Golf is left out: a golf-club disclosure is politics, and a sport word in the title is only one vote. */
 const TITLE_SPORT = /\b(AFLW?|NRLW?|cricket|Test match|rugby|A-League|Matildas|Socceroos|Wallabies|Kangaroos|Kiwi Ferns|World Cup|grand final|footy|tennis|Wimbledon|Olympics?|netball|F1|Formula One|Grand Prix|premiership|ODI|T20|Ashes|Super Rugby|NBA|NFL|Brownlow|WTA|ATP|Premier League|Champions League|Melbourne Cup|jockey)\b/i;
 
+/** Mining & Resources: miners, mines, ores and oil and gas, by name (owner, 28 Nov 2026). */
+const MINING_TITLE =
+  /\b(mining|miners?|mines|mine ?sites?|mine (workers?|closure|expansion|collapse)|iron ore|lithium|rare earths?|nickel|copper|uranium|bauxite|alumina|coal ?mines?|gold ?mines?|critical minerals|BHP|Rio Tinto|Fortescue|Newmont|Northern Star|Pilbara Minerals|Lynas|Mineral Resources|Woodside|Santos|Chevron|LNG|offshore gas|gas field|oil and gas)\b/i;
+/** Video games and their makers and consoles. "Games" alone is sport ("Commonwealth Games"). */
+const GAMING_TITLE =
+  /\b(video ?games?|gaming|gamers?|PlayStation|PS5|Xbox|Nintendo|Switch 2|Steam Deck|Grand Theft Auto|GTA ?VI|Fortnite|Minecraft|Roblox|esports|game studio|game developers?)\b/i;
+
 /**
  * What the title itself is about. One extra vote, so it wins a tie and can tip a one-report lead.
  * A clear majority of reports still wins. A rates title is handled on its own, below.
@@ -222,6 +232,8 @@ const TITLE_SPORT = /\b(AFLW?|NRLW?|cricket|Test match|rugby|A-League|Matildas|S
 const TITLE_TOPICS: readonly [RegExp, Section][] = [
   [TITLE_SPORT, "sport"],
   [/\b(by-election|general election|state election|federal election|parliament|prime minister|premier|cabinet|opposition leader|senator)\b/i, "politics"],
+  [GAMING_TITLE, "gaming"],
+  [MINING_TITLE, "mining"],
   [/\b(artificial intelligence|chatbot|smartphone|data breach|cyber ?attack|AI)\b/i, "tech"],
   [/\b(NASA|astronomers?|telescope|physicists?|fossil|quantum)\b/i, "science-tech"],
   [/\b(box office|film festival|Grammys?|Oscars?)\b/i, "entertainment"],
@@ -249,8 +261,13 @@ function pickSection(items: Item[], title = ""): Section {
   const sportCount = counts.get("sport") ?? 0;
   const sportWordOnly =
     sportOnly < 0.5 &&
-    ((counts.get("politics") ?? 0) > sportCount || (counts.get("business") ?? 0) > sportCount || (sportCount === 0 && (counts.get("world") ?? 0) > 0));
+    ((counts.get("politics") ?? 0) > sportCount || (sportCount === 0 && (counts.get("world") ?? 0) > 0));
   if ((share(SPORT_WORDS) >= 0.4 || sportOnly >= 0.5) && !sportWordOnly) return "sport";
+  // Mining and gaming outlets' own reports keep their stories in their section, before the place rules: nearly every
+  // mining story names a WA town (owner, 28 Nov 2026). A big one carried mostly by general news stays in its place.
+  for (const own of ["mining", "gaming"] as const) {
+    if (labelled.filter((l) => l.sections.length === 1 && l.sections[0] === own).length / items.length >= 0.5) return own;
+  }
   // A suburb or town right after "in", "at", "near" or "from" counts as its state too ("woman's death in Logan" is
   // Queensland). Anywhere else in a headline a town name is too often something else ("Beverly Hills penthouse").
   const towns = items.map((i) => townStatesIn(i.title));
@@ -261,8 +278,9 @@ function pickSection(items: Item[], title = ""): Section {
   const stateShare = (s: keyof typeof STATE_PLACES) => texts.filter((t, n) => STATE_PLACES[s].test(t) || towns[n]!.has(STATE_CODE[s])).length / items.length;
   const states = (Object.keys(STATE_PLACES) as (keyof typeof STATE_PLACES)[]).map((s) => [s, stateShare(s)] as const).sort((a, b) => b[1] - a[1]);
   if (states[0]![1] >= STATE_SHARE && states[0]![1] > states[1]![1]) return states[0]![0];
-  // A rates title is Business on its own, once the story is not clearly one state's or a match.
-  if (FINANCE_TITLE.test(title)) return "business";
+  // A rates title is national news on its own (World when every report is abroad), once the story is not clearly one
+  // state's or a match. There is no Business section (owner, 28 Nov 2026).
+  if (FINANCE_TITLE.test(title)) return texts.every(abroad) ? "world" : "australia";
 
   const hinted = titleTopic(title);
   if (hinted) counts.set(hinted, (counts.get(hinted) ?? 0) + 1);
@@ -273,13 +291,8 @@ function pickSection(items: Item[], title = ""): Section {
   if (isLocal(best) && items.length > 1) best = "australia";
   // One description in three recalling "citizens of Australia, Britain and Poland" is not an Australian angle.
   if (best === "world" && (items.filter((i) => AU_PLACES.test(i.title)).length / items.length >= 0.3 || share(AU_PLACES) >= 0.5)) best = "australia";
-  // A company story carried half by a business page and half by World or Australia was landing in the place
-  // section (David Jones in Australia, an RBA rates note in World). When those labels are level, it is Business.
-  const business = counts.get("business") ?? 0;
   // Australia and World level (the ABC files its features under both): a story that names only another country is World.
   if (best === "australia" && (counts.get("world") ?? 0) === (counts.get("australia") ?? 0) && texts.every(abroad)) best = "world";
-  // Only between informative labels: the ABC's every-section feed ties Business with Australia on any story.
-  if (informative.length && (best === "world" || best === "australia") && business > 0 && business === (counts.get(best) ?? 0)) best = "business";
   return best;
 }
 
@@ -374,7 +387,7 @@ export interface FrontPage {
   finale: Story | null;
   /** Single-outlet stories high on a major outlet's homepage: what the big sites lead with that no one else has yet. */
   alsoLeading: Story[];
-  /** Less prominent stories worth reading: science, good news, tech, business and entertainment, one per outlet. */
+  /** Less prominent stories worth reading: science, good news, tech, gaming, mining and entertainment, one per outlet. */
   interesting: Story[];
   bySection: Map<Section, Story[]>;
 }
@@ -406,7 +419,7 @@ function limitGossip(list: Story[], max: number): Story[] {
   return list.filter((s) => !isGossip(s) || n++ < max);
 }
 
-const INTERESTING_SECTIONS: readonly Section[] = ["science-tech", "feel-good", "tech", "business", "entertainment"];
+const INTERESTING_SECTIONS: readonly Section[] = ["science-tech", "feel-good", "tech", "gaming", "mining", "entertainment"];
 /** "Worth a look" is for curiosity, not more hard news. */
 const HARD_NEWS = /\b(kill(s|ed|ing)?|dead|deaths?|died|attack(s|ed)?|strikes?|war|bomb(s|ing)?|missiles?|shooting|stabbing|crash(es|ed)?|murder(ed)?|terror\w*|hostages?)\b/i;
 const INTERESTING = 6;
@@ -558,7 +571,7 @@ function andFinally(stories: Story[], top: Story[], at: number, writable: (s: St
 const UPLIFTING = /\b(rescued?|saved?|reunit\w*|heart-?warming|kindness|volunteers?|donat\w*|celebrat\w*|record-breaking|first-ever|milestone|centenarian|100th birthday|good news|hero(es)?|bravery|inspir\w*|surviv\w*|recover\w*|adopt\w*)\b/i;
 
 /**
- * Less prominent stories worth reading, taken in turn from science, good news, tech, business and entertainment
+ * Less prominent stories worth reading, taken in turn from science, good news, tech, gaming, mining and entertainment
  * (newest-weighted within each), one per outlet; no gossip, opinion, or court and crime stories.
  */
 function worthALook(stories: Story[], taken: Set<Story>, at: number): Story[] {

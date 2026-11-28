@@ -23,7 +23,6 @@
             "australia",
             "world",
             "politics",
-            "business",
             "sport"
           ],
           "via": "direct",
@@ -60,7 +59,7 @@
         {
           "url": "https://www.abc.net.au/news/feed/51892/rss.xml",
           "sections": [
-            "business"
+            "australia"
           ],
           "via": "direct"
         },
@@ -124,6 +123,34 @@
           "url": "https://www.abc.net.au/news/feed/8057648/rss.xml",
           "sections": [
             "local-nt"
+          ],
+          "via": "direct"
+        },
+        {
+          "url": "https://www.abc.net.au/news/feed/936/rss.xml",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        },
+        {
+          "url": "https://www.abc.net.au/news/feed/1440/rss.xml",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        },
+        {
+          "url": "https://www.abc.net.au/news/feed/868/rss.xml",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        },
+        {
+          "url": "https://www.abc.net.au/news/feed/476/rss.xml",
+          "sections": [
+            "gaming"
           ],
           "via": "direct"
         }
@@ -221,6 +248,20 @@
             "tech"
           ],
           "via": "direct"
+        },
+        {
+          "url": "https://www.theguardian.com/business/mining/rss",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        },
+        {
+          "url": "https://www.theguardian.com/games/rss",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
         }
       ],
       "agenda": true,
@@ -247,8 +288,7 @@
           "url": "https://theconversation.com/au/articles.atom",
           "sections": [
             "science-tech",
-            "politics",
-            "business"
+            "politics"
           ],
           "via": "direct"
         },
@@ -651,7 +691,7 @@
         {
           "url": "https://www.smh.com.au/rss/business.xml",
           "sections": [
-            "business"
+            "australia"
           ],
           "via": "direct"
         },
@@ -734,7 +774,7 @@
         {
           "url": "https://www.afr.com/rss/feed.xml",
           "sections": [
-            "business",
+            "australia",
             "politics"
           ],
           "via": "direct"
@@ -770,6 +810,13 @@
           "url": "https://www.thewest.com.au/news/regional/rss",
           "sections": [
             "local-wa"
+          ],
+          "via": "direct"
+        },
+        {
+          "url": "https://thewest.com.au/business/mining/rss",
+          "sections": [
+            "mining"
           ],
           "via": "direct"
         }
@@ -819,8 +866,7 @@
         {
           "url": "https://reneweconomy.com.au/feed/",
           "sections": [
-            "science-tech",
-            "business"
+            "science-tech"
           ],
           "via": "direct"
         }
@@ -868,7 +914,7 @@
         {
           "url": "https://www.smartcompany.com.au/feed/",
           "sections": [
-            "business"
+            "australia"
           ],
           "via": "direct"
         }
@@ -1759,7 +1805,6 @@
         {
           "url": "https://www.cnbc.com/id/100727362/device/rss/rss.html",
           "sections": [
-            "business",
             "world"
           ],
           "via": "direct"
@@ -1784,7 +1829,7 @@
         {
           "url": "https://feeds.businessinsider.com/custom/all",
           "sections": [
-            "business"
+            "world"
           ],
           "via": "direct"
         }
@@ -1807,7 +1852,7 @@
         {
           "url": "https://www.miningweekly.com/page/australasia/feed",
           "sections": [
-            "business"
+            "mining"
           ],
           "via": "direct"
         }
@@ -1898,6 +1943,13 @@
           "url": "https://www.theverge.com/rss/index.xml",
           "sections": [
             "tech"
+          ],
+          "via": "direct"
+        },
+        {
+          "url": "https://www.theverge.com/rss/games/index.xml",
+          "sections": [
+            "gaming"
           ],
           "via": "direct"
         }
@@ -2953,7 +3005,7 @@
         {
           "url": "https://mumbrella.com.au/feed",
           "sections": [
-            "business",
+            "australia",
             "entertainment"
           ],
           "via": "direct"
@@ -3000,8 +3052,7 @@
         {
           "url": "https://www.businessnews.com.au/rssfeed/latest.rss",
           "sections": [
-            "local-wa",
-            "business"
+            "local-wa"
           ],
           "via": "direct"
         }
@@ -3267,8 +3318,7 @@
         {
           "url": "https://www.innovationaus.com/feed/",
           "sections": [
-            "tech",
-            "business"
+            "tech"
           ],
           "via": "direct"
         }
@@ -3537,7 +3587,7 @@
         {
           "url": "https://www.marketwatch.com/rss/topstories",
           "sections": [
-            "business"
+            "world"
           ],
           "via": "direct"
         }
@@ -3706,6 +3756,765 @@
       "ai_input_allowed": false,
       "feeds": [],
       "notes": "Wire service with no public RSS. Google News RSS not permitted for public sites. Wire copy is still detected via bylines in other outlets."
+    },
+    {
+      "id": "mining-com-au",
+      "name": "Mining.com.au",
+      "homepage": "https://mining.com.au",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Mining.com.au",
+      "paywall": "free",
+      "region_of_rating": "AU",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://mining.com.au/feed/",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "small-caps",
+      "name": "Small Caps",
+      "homepage": "https://smallcaps.com.au",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Small Caps",
+      "paywall": "free",
+      "region_of_rating": "AU",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://smallcaps.com.au/feed/",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day. Mostly ASX small-cap announcements; a supporting source."
+    },
+    {
+      "id": "market-herald",
+      "name": "The Market Herald",
+      "homepage": "https://themarketherald.com.au",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "The Market Herald",
+      "paywall": "free",
+      "region_of_rating": "AU",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://themarketherald.com.au/feed/",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day. Mostly ASX announcements; a supporting source."
+    },
+    {
+      "id": "northern-miner",
+      "name": "The Northern Miner",
+      "homepage": "https://www.northernminer.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Glacier Media",
+      "paywall": "partial",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.northernminer.com/feed/",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "canadian-mining-journal",
+      "name": "Canadian Mining Journal",
+      "homepage": "https://www.canadianminingjournal.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Glacier Media",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.canadianminingjournal.com/feed/",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "mining-technology",
+      "name": "Mining Technology",
+      "homepage": "https://www.mining-technology.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "GlobalData",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.mining-technology.com/feed/",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "international-mining",
+      "name": "International Mining",
+      "homepage": "https://im-mining.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Team Publishing",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://im-mining.com/feed/",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "emj",
+      "name": "Engineering & Mining Journal",
+      "homepage": "https://www.e-mj.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Mining Media International",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.e-mj.com/feed/",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "mongabay-mining",
+      "name": "Mongabay",
+      "homepage": "https://news.mongabay.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Mongabay",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://news.mongabay.com/feed/?post_type=post&feedtype=bulletpoints&topic=mining",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "investing-news",
+      "name": "Investing News Network",
+      "homepage": "https://investingnews.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Dig Media",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://investingnews.com/feeds/feed.rss",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "rigzone",
+      "name": "Rigzone",
+      "homepage": "https://www.rigzone.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Rigzone",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.rigzone.com/news/rss/rigzone_latest.aspx",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "oilprice",
+      "name": "OilPrice.com",
+      "homepage": "https://oilprice.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "OilPrice.com",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://oilprice.com/rss/main",
+          "sections": [
+            "mining"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "pc-gamer",
+      "name": "PC Gamer",
+      "homepage": "https://www.pcgamer.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Future plc",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.pcgamer.com/rss/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "gamesradar",
+      "name": "GamesRadar+",
+      "homepage": "https://www.gamesradar.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Future plc",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.gamesradar.com/rss/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "vgc",
+      "name": "Video Games Chronicle",
+      "homepage": "https://www.videogameschronicle.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "1981 Media",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.videogameschronicle.com/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "kotaku",
+      "name": "Kotaku",
+      "homepage": "https://kotaku.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Keleops",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://kotaku.com/rss",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "destructoid",
+      "name": "Destructoid",
+      "homepage": "https://www.destructoid.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Gamurs",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.destructoid.com/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "siliconera",
+      "name": "Siliconera",
+      "homepage": "https://www.siliconera.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Gamurs",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.siliconera.com/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "nintendo-life",
+      "name": "Nintendo Life",
+      "homepage": "https://www.nintendolife.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Hookshot Media",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.nintendolife.com/feeds/latest",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "push-square",
+      "name": "Push Square",
+      "homepage": "https://www.pushsquare.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Hookshot Media",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.pushsquare.com/feeds/latest",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "pure-xbox",
+      "name": "Pure Xbox",
+      "homepage": "https://www.purexbox.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Hookshot Media",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.purexbox.com/feeds/latest",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "game-informer",
+      "name": "Game Informer",
+      "homepage": "https://gameinformer.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Gunzilla Games",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://gameinformer.com/rss.xml",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "insider-gaming",
+      "name": "Insider Gaming",
+      "homepage": "https://insider-gaming.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Insider Gaming",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://insider-gaming.com/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "dexerto",
+      "name": "Dexerto",
+      "homepage": "https://www.dexerto.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Dexerto",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.dexerto.com/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "gematsu",
+      "name": "Gematsu",
+      "homepage": "https://www.gematsu.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Gematsu",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.gematsu.com/feed",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "gamingbolt",
+      "name": "GamingBolt",
+      "homepage": "https://gamingbolt.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "GamingBolt",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://gamingbolt.com/feed",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "game-developer",
+      "name": "Game Developer",
+      "homepage": "https://www.gamedeveloper.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Informa",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://www.gamedeveloper.com/rss.xml",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "techraptor",
+      "name": "TechRaptor",
+      "homepage": "https://techraptor.net",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "TechRaptor",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://techraptor.net/feed",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "gameranx",
+      "name": "Gameranx",
+      "homepage": "https://gameranx.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Gameranx",
+      "paywall": "free",
+      "region_of_rating": "US",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://gameranx.com/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "esports-insider",
+      "name": "Esports Insider",
+      "homepage": "https://esportsinsider.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Esports Insider",
+      "paywall": "free",
+      "region_of_rating": "UK",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://esportsinsider.com/feed",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "press-start",
+      "name": "Press Start",
+      "homepage": "https://press-start.com.au",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Press Start",
+      "paywall": "free",
+      "region_of_rating": "AU",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://press-start.com.au/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "checkpoint-gaming",
+      "name": "Checkpoint Gaming",
+      "homepage": "https://checkpointgaming.net",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Checkpoint Gaming",
+      "paywall": "free",
+      "region_of_rating": "AU",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://checkpointgaming.net/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
+    },
+    {
+      "id": "stevivor",
+      "name": "Stevivor",
+      "homepage": "https://stevivor.com",
+      "lean": null,
+      "content_type": "news",
+      "owner_group": "Stevivor",
+      "paywall": "free",
+      "region_of_rating": "AU",
+      "enabled": true,
+      "full_text_allowed": false,
+      "ai_input_allowed": true,
+      "feeds": [
+        {
+          "url": "https://stevivor.com/feed/",
+          "sections": [
+            "gaming"
+          ],
+          "via": "direct"
+        }
+      ],
+      "notes": "Added 28 Nov 2026 for the new section; feed and robots.txt checked that day."
     }
   ]
 }

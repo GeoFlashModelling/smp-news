@@ -120,7 +120,7 @@ await check("a crime story's stand-in is its own state's police, and none when t
 await check("a story with no photo of its own takes its topic, then its place; a crime story only a court or place", () => {
   const story = (titles: string[], section: string) => ({ ...reports(titles), section }) as Story;
   const first = (titles: string[], section: string) => topicsOf(story(titles, section))[0]?.subject;
-  assert.equal(first(["Anthropic completes record-breaking initial public offering"], "business"), "Artificial intelligence");
+  assert.equal(first(["Anthropic completes record-breaking initial public offering"], "world"), "Artificial intelligence");
   assert.equal(first(["Sydney Swans and North Melbourne prepare for AFLW preliminary final"], "sport"), "Australian rules football");
   assert.equal(first(["Infrastructure That Underpins Tasmanian Ag"], "local-tas"), "Farming");
   const pools = ladderPools(story(["Teenager charged after Sydney shopping centre stabbings"], "local-nsw"), [], true);
@@ -255,11 +255,17 @@ await check("a Victorian home in London, a recall in NZ and a football report ar
   };
   assert.equal(filed(item("toi", ["world"], "Dua Lipa's London home renovation set to finish in 2027", "the transformation of her Victorian home in Hampstead", "/world/uk/a")), "world");
   assert.notEqual(filed(item("abc", ["australia", "local-act"], "Recall of coloured sand in NZ raises alarm bells", "Products in Australia were recalled in New Zealand due to asbestos.", "/news/b")), "local-act");
-  const everySection = ["australia", "world", "politics", "business", "sport"];
+  const everySection = ["australia", "world", "politics", "sport"];
   assert.equal(filed(item("abc", everySection, "Neurologist says former Wallaby is the first patient he has seen with dual disease diagnosis", "Nathan Charles is planning his wedding.", "/news/g")), "australia");
   assert.equal(filed(item("abc", everySection, "Japanese MPs probe UFO sightings as 'aliens' gather in one small town", "Lawmakers in Japan are investigating.", "/news/h")), "world");
-  assert.equal(filed(item("afr", ["business", "politics"], "Carroll sandbags Labor heartland as wipeout looms", "", "/politics/federal/x")), "politics");
-  assert.equal(filed(item("afr", ["business", "politics"], "Miners lift dividends as iron ore climbs", "", "/companies/mining/y")), "business");
+  assert.equal(filed(item("afr", ["australia", "politics"], "Carroll sandbags Labor heartland as wipeout looms", "", "/politics/federal/x")), "politics");
+  assert.equal(filed(item("afr", ["australia", "politics"], "Miners lift dividends as iron ore climbs", "", "/companies/mining/y")), "mining");
+  assert.equal(filed(item("afr", ["australia", "politics"], "Bank lifts fixed home loan rates", "", "/companies/financial-services/z")), "australia");
+  // A mining outlet's reports keep a WA mine's story in Mining; a big one carried mostly by general news stays local.
+  const mine = (source: string, sections: string[], title: string) => item(source, sections, title, "", `/${source}/x`);
+  assert.equal(filed(mine("mining-com-au", ["mining"], "Northern Star lifts Kalgoorlie output"), mine("small-caps", ["mining"], "Northern Star output up at Kalgoorlie Super Pit"), mine("the-west", ["local-wa", "australia"], "Kalgoorlie Super Pit output climbs")), "mining");
+  assert.equal(filed(mine("perthnow", ["local-wa"], "Kalgoorlie Super Pit worker hurt"), mine("the-west", ["local-wa"], "Worker injured at Kalgoorlie mine"), mine("mining-com-au", ["mining"], "Super Pit worker injured")), "local-wa");
+  assert.equal(filed(mine("vgc", ["gaming"], "Nintendo announces Switch 2 price cut"), mine("abc", ["australia", "world", "politics", "sport"], "Nintendo cuts Switch 2 price")), "gaming");
   assert.equal(filed(item("abc", ["local-act"], "Bystanders pull driver from burning car in Canberra", "Police praised the bystanders in Australia's capital.", "/news/c")), "local-act");
   assert.equal(
     filed(

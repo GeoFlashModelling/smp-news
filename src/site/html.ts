@@ -29,9 +29,10 @@ export const SECTION_LABELS: Record<Section, string> = {
   "new-zealand": "New Zealand",
   politics: "Politics",
   world: "World",
-  business: "Business",
+  mining: "Mining & Resources",
   "science-tech": "Science & Space",
   tech: "AI, Tech & Gadgets",
+  gaming: "Gaming",
   sport: "Sport",
   entertainment: "Entertainment",
   "feel-good": "Feel Good",
@@ -41,7 +42,7 @@ export const SECTION_LABELS: Record<Section, string> = {
  * Menu and front-page order: local first, then Australia, New Zealand, the world, then the rest. "local-wa" stands
  * for the reader's own state: site.js points the menu link and the front page's local block at it.
  */
-export const NAV_ORDER: readonly Section[] = ["local-wa", "australia", "new-zealand", "world", "politics", "business", "science-tech", "tech", "sport", "entertainment", "feel-good"];
+export const NAV_ORDER: readonly Section[] = ["local-wa", "australia", "new-zealand", "world", "politics", "mining", "science-tech", "tech", "gaming", "sport", "entertainment", "feel-good"];
 
 /**
  * States and territories, with the browser time zones that pick each one (owner, 5–6 Nov 2026). Canberra readers'

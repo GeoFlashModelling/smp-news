@@ -209,7 +209,7 @@ ${lead ? storyCard(lead, root, true, lead === front.finale ? "And finally" : und
 ${top ? `<section aria-labelledby="h-top"><h2 id="h-top">Top stories</h2><div class="grid">${top}</div></section>` : ""}
 ${front.alsoLeading.length ? `<section class="sec" aria-labelledby="h-leading"><h2 id="h-leading">Also in the headlines</h2><p class="note">Leading on major Australian news sites; only one outlet has reported it so far.</p>${headlineList(front.alsoLeading, front.alsoLeading.length, root)}</section>` : ""}
 ${news}
-${front.interesting.length ? `<section class="sec" aria-labelledby="h-worth"><h2 id="h-worth">Worth a look</h2><p class="note">Less prominent stories from science, good news, tech, business and entertainment.</p>${mixedList(front.interesting, root)}</section>` : ""}
+${front.interesting.length ? `<section class="sec" aria-labelledby="h-worth"><h2 id="h-worth">Worth a look</h2><p class="note">Less prominent stories from science, good news, tech, gaming, mining and entertainment.</p>${mixedList(front.interesting, root)}</section>` : ""}
 ${rest}`;
   return page({ title: `${SITE_NAME}: Our Country, Our Stories. No Agenda.`, description: "Free Australian news, made in Australia for Australians, showing how left, centre and right sources cover the same event.", root, body, updated });
 }
@@ -346,7 +346,7 @@ export function renderAbout(sources: Source[], updated: Date): string {
 <ul>
 <li><strong>Top stories:</strong> the events leading on major Australian news sites right now and covered by the most independent outlets, with fresher news ranked higher. Two places go to local stories. The last top story, marked "And finally", is chosen to end on a lighter note.</li>
 <li><strong>Local news:</strong> news from your state or territory, guessed from your device's time zone (Canberra readers choose the ACT with "Change"). You can also choose a state yourself, or press "Use my location": your device works out the state and nothing is sent to us. Without scripts, the site shows Western Australia.</li>
-<li><strong>Sections:</strong> local news first, then Australia, New Zealand and the world, then politics, business, science, tech, sport, entertainment and good news. Each shows stories with our written summary, then more headlines.</li>
+<li><strong>Sections:</strong> local news first, then Australia, New Zealand and the world, then politics, mining and resources, science, tech, gaming, sport, entertainment and good news. Each shows stories with our written summary, then more headlines.</li>
 <li><strong>Weather:</strong> seven-day forecasts for every capital city from <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a> (CC BY 4.0). The front page shows your capital, guessed from your device's time zone; choose another with "Change". For official warnings, see the <a href="https://www.bom.gov.au/australia/warnings/" rel="noopener">Bureau of Meteorology</a>.</li>
 <li><strong>On this day and Did you know?:</strong> from Wikipedia's selected anniversaries and "Did you know" facts (CC BY-SA 4.0).</li>
 <li><strong>Daily quiz:</strong> ten general-knowledge questions a day from the <a href="https://opentdb.com/" rel="noopener">Open Trivia Database</a> (CC BY-SA 4.0).</li>

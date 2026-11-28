@@ -28,10 +28,15 @@ ${[0, 1, 2].map((i) => `<path d="M${180 + i * 20} ${222 + i * 22} q35 -14 70 0 t
 <rect x="220" y="150" width="200" height="16" fill="${STEEL}"/>
 ${[0, 1, 2, 3, 4].map((i) => `<rect x="${236 + i * 38}" y="172" width="20" height="80" rx="3" fill="${STEEL}"/>`).join("")}
 <rect x="205" y="256" width="230" height="16" fill="${STEEL}"/><rect x="190" y="276" width="260" height="16" fill="${STEEL}"/>`,
-  // Rising bars and trend line
-  business: `${[0, 1, 2, 3].map((i) => `<rect x="${218 + i * 56}" y="${232 - i * 40}" width="38" height="${60 + i * 40}" rx="4" fill="${STEEL}"/>`).join("")}
-<path d="M205 222 L265 182 L318 196 L380 130 L440 96" stroke="${GOLD}" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="440" cy="96" r="12" fill="${GOLD}" stroke="#162939" stroke-width="4"/>`,
+  // Crossed pick and shovel over a gold nugget
+  mining: `<g stroke="${STEEL}" stroke-width="14" stroke-linecap="round"><path d="M228 284 L404 92"/><path d="M412 284 L248 104"/></g>
+<path d="M330 66 Q404 70 452 118 Q398 96 352 104z" fill="${STEEL}"/>
+<path d="M226 92 l44 -10 l18 40 l-30 22 l-38 -18z" fill="${STEEL}"/>
+<path d="M290 236 l26 -22 l38 6 l14 30 l-26 26 l-40 -4z" fill="${GOLD}" stroke="#162939" stroke-width="4"/>`,
+  // Game controller
+  gaming: `<path d="M228 136 Q320 112 412 136 Q458 148 468 214 Q476 266 438 270 Q412 272 392 236 L248 236 Q228 272 202 270 Q164 266 172 214 Q182 148 228 136z" fill="${STEEL}"/>
+<path d="M232 186h48M256 162v48" stroke="#162939" stroke-width="12" stroke-linecap="round"/>
+<circle cx="392" cy="170" r="12" fill="${GOLD}"/><circle cx="418" cy="196" r="12" fill="${GOLD}"/><circle cx="366" cy="196" r="12" fill="#dcebf3" fill-opacity=".6"/><circle cx="392" cy="222" r="12" fill="#dcebf3" fill-opacity=".6"/>`,
   // Atom
   "science-tech": `${[0, 60, 120].map((a) => `<ellipse cx="320" cy="180" rx="118" ry="40" transform="rotate(${a} 320 180)" stroke="${STEEL}" stroke-width="9" fill="none"/>`).join("")}
 <circle cx="320" cy="180" r="22" fill="${GOLD}" stroke="#162939" stroke-width="4"/>`,
