@@ -1,3 +1,4 @@
+import { USER_AGENT } from "../lib/http.js";
 import type { Story } from "../lib/stories.js";
 import type { Photo } from "./wikimedia.js";
 
@@ -66,6 +67,37 @@ async function ask<T>(model: PictureModel, prompt: string, schema: object): Prom
     return null;
   } finally {
     model.ms += Date.now() - started;
+  }
+}
+
+const POOL_LOOK_TIMEOUT_MS = 180_000;
+
+/**
+ * Whether a related-photo pool's file plainly shows the pool's subject with nobody identifiable as its main subject,
+ * judged by the picture model looking at the photo with its file name (`npm run build-pools`, on this computer).
+ * CLIP alone kept the US Agriculture Secretary in Share market and a Korean military exercise in Rocket launches;
+ * on 28 Nov 2026 this check refused both, John Kerry in Television cameras and a posed tourist group, and passed the
+ * rugby, trading-floor and hardware photos (one good AFL photo was refused too). Null when Ollama did not answer.
+ */
+export async function showsPoolSubject(subject: string, photo: Photo): Promise<boolean | null> {
+  try {
+    const res = await fetch(photo.src.replace(/\/\d+px-/, "/330px-"), { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) return null;
+    const image = Buffer.from(await res.arrayBuffer()).toString("base64");
+    const prompt = `This photo would illustrate news stories about: ${subject}. It is a generic background photo, used beside many different stories.
+Its file name is: "${photo.title ?? ""}".
+Answer YES only if it is a real photograph that plainly shows that subject, and no identifiable person is its main subject (people small in a crowd or seen from behind are fine). Answer NO when the file name names a person or an official, for a portrait or a named person at work, a staged official event, a military exercise, a drawing, 3D render or screenshot, or a photo of something else.
+Answer YES or NO first, then at most ten words why.`;
+    const answer = await fetch(`${OLLAMA_URL}/api/generate`, {
+      method: "POST",
+      body: JSON.stringify({ model: PICTURE_MODEL, prompt, images: [image], stream: false, think: false, options: { temperature: 0 } }),
+      signal: AbortSignal.timeout(POOL_LOOK_TIMEOUT_MS),
+    });
+    if (!answer.ok) return null;
+    const text = (((await answer.json()) as { response?: string }).response ?? "").trim().toUpperCase();
+    return /^\W*YES/.test(text) ? true : /^\W*NO/.test(text) ? false : null;
+  } catch {
+    return null;
   }
 }
 

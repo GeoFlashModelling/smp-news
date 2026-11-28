@@ -1,16 +1,19 @@
 /**
  * Builds the related-photo pools once (`src/images/ladder.ts`): lists each topic, parliament and home-state pool's
- * Commons categories, keeps the free landscape photos CLIP sees as the pool's subject, and saves them to
- * config/photo-pools.json, which the editions read instead of asking Commons. Also writes
- * .cache/photo-pools.html, a page with every pool's photos for the owner to review.
+ * Commons categories, keeps the free landscape photos CLIP sees as the pool's subject and the picture model passes on
+ * looking at them (`showsPoolSubject`), and saves them to config/photo-pools.json, which the editions read instead of
+ * asking Commons. Also writes .cache/photo-pools.html, a page with every pool's photos for the owner to review.
  *
- *   npm run build-pools               every pool
- *   npm run build-pools -- Cricket    only the pools whose subject is given (others are kept as they are)
+ *   npm run build-pools                   every pool (needs Ollama running with the picture model)
+ *   npm run build-pools -- Cricket        only the pools whose subject is given (others are kept as they are)
+ *   npm run build-pools -- --look [subj]  only check the saved pools' photos again, without listing Commons: drops
+ *                                         those the picture model or the title filters refuse (about 2 s a photo)
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { fixedPools, POOL_FILE, poolKey, poolPhotos, showsPool } from "../images/ladder.js";
+import { fixedPools, POOL_FILE, poolKey, poolPhotos, showsPool, unfitTitle, type Pool } from "../images/ladder.js";
 import { ImageCache } from "../images/cache.js";
 import { clipStats } from "../images/clip.js";
+import { showsPoolSubject } from "../images/ollama.js";
 import type { Photo } from "../images/wikimedia.js";
 
 /** A busy topic's stories each hold a file while they run: 26 data-centre photos ran out on 22 Nov 2026. */
@@ -23,8 +26,26 @@ const GALLERY = ".cache/photo-pools.html";
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+let unanswered = 0;
+
+/** The picture model's verdict, kept in the build cache; a photo it could not answer for is kept. */
+async function looksFit(pool: Pool, photo: Photo, cache: ImageCache): Promise<boolean> {
+  const key = `poollook1:${pool.subject}|${photo.src}`;
+  const known = cache.get<boolean>(key);
+  if (known !== undefined) return known;
+  const verdict = await showsPoolSubject(pool.subject, photo);
+  if (verdict === null) {
+    unanswered++;
+    return true;
+  }
+  cache.set(key, verdict);
+  return verdict;
+}
+
 async function main(): Promise<void> {
-  const only = new Set(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const lookOnly = args.includes("--look");
+  const only = new Set(args.filter((a) => a !== "--look"));
   const cache = await ImageCache.open(CACHE_FILE, new Date());
   let pools: Record<string, Photo[]> = {};
   try {
@@ -33,25 +54,37 @@ async function main(): Promise<void> {
     // first build
   }
   const all = fixedPools();
+  const save = () => writeFile(POOL_FILE, JSON.stringify({ built: new Date().toISOString(), pools }, null, 1) + "\n");
   for (const pool of all) {
     const key = poolKey(pool);
     if (only.size && !only.has(pool.subject)) continue;
+    if (lookOnly) {
+      const before = pools[key] ?? [];
+      const kept: Photo[] = [];
+      for (const photo of before) if (!unfitTitle(photo.title ?? "", pool) && (await looksFit(pool, photo, cache))) kept.push(photo);
+      pools[key] = kept;
+      console.log(`${String(kept.length).padStart(3)} of ${String(before.length).padStart(2)}  ${pool.subject}`);
+      await cache.save();
+      await save();
+      continue;
+    }
     const photos = await poolPhotos(pool, cache, LISTED);
     const kept: Photo[] = [];
     const failedBefore = Object.values(clipStats.failed).reduce((a, b) => a + b, 0);
     for (let i = 0; i < photos.length && kept.length < KEEP; i += BATCH) {
       const batch = photos.slice(i, i + BATCH);
       const shows = await Promise.all(batch.map((photo) => showsPool(photo, pool, cache)));
-      kept.push(...batch.filter((_, j) => shows[j]));
+      for (const [j, photo] of batch.entries()) if (shows[j] && kept.length < KEEP && (await looksFit(pool, photo, cache))) kept.push(photo);
     }
-    pools[key] = kept.slice(0, KEEP);
+    pools[key] = kept;
     const failed = Object.values(clipStats.failed).reduce((a, b) => a + b, 0) - failedBefore;
     console.log(`${String(pools[key]!.length).padStart(3)} of ${String(photos.length).padStart(2)}  ${pool.subject}${failed ? `  (${failed} could not be fetched)` : ""}`);
     await cache.save();
   }
   const live = new Set(all.map(poolKey));
   for (const key of Object.keys(pools)) if (!live.has(key)) delete pools[key];
-  await writeFile(POOL_FILE, JSON.stringify({ built: new Date().toISOString(), pools }, null, 1) + "\n");
+  await save();
+  if (unanswered) console.log(`The picture model did not answer for ${unanswered} photos; they were kept. Is Ollama running?`);
 
   const sections = all.map((pool) => {
     const photos = pools[poolKey(pool)] ?? [];

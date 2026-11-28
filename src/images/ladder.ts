@@ -390,9 +390,18 @@ export function shotAtEvent(title: string, pool: Pool): boolean {
   return event !== undefined && !new RegExp(`\\b${event}\\b`, "i").test(`${pool.subject} ${pool.looks}`);
 }
 
-/** A saved photo the pool no longer offers: shot at an event, or old by its title (filters added after it was saved). */
+/**
+ * Not a camera photo by its name, or a named official at work, who would stand beside stories not about them (28 Nov
+ * 2026: Share market held 13 photos of US Agriculture Secretary Perdue at the NYSE, Justice 10 copies of a 3D gavel,
+ * Parliament House, Sydney, Secretary Pompeo). A building named for an office ("Prime Minister's Courtyard") stays.
+ */
+const NOT_PHOTO_TITLE = /\b(3D|illustrations?|render(ing|ed)?|clip ?art|vector|icons?|infographic|cartoon)\b/i;
+const OFFICIAL_TITLE = /\b(Secretary|Minister|President|Senator|Governor|Mayor|Premier|Ambassador|Chancellor|Congress(wo)?man|Commissioner|MP)\b(?!['’]s)/;
+
+/** A saved photo the pool no longer offers: shot at an event, old, drawn or of an official by its title (filters added after it was saved). */
 export function unfitTitle(title: string, pool: Pool): boolean {
-  return OLD_TITLE.test(title.replace(/_/g, " ")) || shotAtEvent(title, pool);
+  const t = title.replace(/_/g, " ");
+  return OLD_TITLE.test(t) || NOT_PHOTO_TITLE.test(t) || OFFICIAL_TITLE.test(t) || shotAtEvent(title, pool);
 }
 
 /** Each category's files in turn (first of each, then second of each…), so a large first category cannot fill the pool. */
@@ -418,7 +427,7 @@ export async function poolPhotos(pool: Pool, cache: ImageCache, size = POOL_SIZE
   return unique.flatMap((f) => {
     const photo = found.get(f);
     if (!photo || photo.width < SHOW_WIDTH) return [];
-    if ((photo.taken ?? OLDEST_YEAR) < OLDEST_YEAR || OLD_TITLE.test(f) || shotAtEvent(f, pool)) return [];
+    if ((photo.taken ?? OLDEST_YEAR) < OLDEST_YEAR || unfitTitle(f.replace(/\.\w+$/, ""), pool)) return [];
     const ratio = photo.width / photo.height;
     if (ratio < NARROWEST || ratio > WIDEST) return [];
     return [{ ...photo, subject: pool.subject, title: f.replace(/\.\w+$/, ""), standIn: true, related: true }];
