@@ -57,7 +57,7 @@ main { padding-top: 20px; padding-bottom: 40px; }
  * flat navy, the logo left, the motto in the middle between hairlines, and a darker menu bar.
  */
 .masthead {
-  background: linear-gradient(180deg, #172d3f 0%, var(--navy) 55%, #11222f 100%);
+  background: url("masthead-art.svg") center / cover no-repeat, linear-gradient(180deg, #172d3f 0%, var(--navy) 55%, #11222f 100%);
   border-top: 3px solid transparent;
   border-image: linear-gradient(90deg, var(--gold-2), #e8d3a2 50%, var(--gold-2)) 1;
   border-bottom: 0;

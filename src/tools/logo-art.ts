@@ -79,6 +79,50 @@ function iconSvg(): string {
 </svg>`;
 }
 
+/**
+ * The masthead's background, drawn to sit quietly behind the logo and motto: fine flowing lines like a banknote's
+ * engraving, a few in gold, and a faint globe of latitude and longitude lines on the right. Faded at the top and
+ * bottom edges; scaled to cover the masthead and cropped from the middle on narrow screens.
+ */
+function mastheadSvg(): string {
+  const W = 1920;
+  const H = 160;
+  const lines: string[] = [];
+  for (let i = 0; i < 26; i++) {
+    const points: string[] = [];
+    for (let x = -20; x <= W + 20; x += 16) {
+      const y = 4 + i * 6 + 20 * Math.sin(x / 270 + i * 0.16) + 9 * Math.sin(x / 101 - i * 0.31) + 4 * Math.sin(x / 47 + i * 0.7);
+      points.push(`${x},${y.toFixed(1)}`);
+    }
+    const gold = i % 7 === 3;
+    lines.push(`<polyline points="${points.join(" ")}" stroke="${gold ? GOLD : "#5C9EC0"}" stroke-opacity="${gold ? 0.3 : 0.17}" stroke-width="${gold ? 1.2 : 1}"/>`);
+  }
+  const gx = 1655;
+  const gy = 92;
+  const r = 128;
+  const meridians = [0.18, 0.42, 0.64, 0.84, 1].map((k) => `<ellipse cx="${gx}" cy="${gy}" rx="${(r * k).toFixed(1)}" ry="${r}"/>`).join("");
+  const parallels = [-0.66, -0.33, 0, 0.33, 0.66]
+    .map((k) => {
+      const y = gy + r * k;
+      const half = r * Math.sqrt(1 - k * k);
+      return `<line x1="${(gx - half).toFixed(1)}" y1="${y.toFixed(1)}" x2="${(gx + half).toFixed(1)}" y2="${y.toFixed(1)}"/>`;
+    })
+    .join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.35"/><stop offset="0.3" stop-color="#fff"/><stop offset="0.75" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0.2"/></linearGradient>
+<mask id="soft"><rect width="${W}" height="${H}" fill="url(#fade)"/></mask>
+<radialGradient id="light" cx="0.5" cy="0.15" r="0.55"><stop offset="0" stop-color="#3E8AB4" stop-opacity="0.22"/><stop offset="1" stop-color="#3E8AB4" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="${W}" height="${H}" fill="url(#light)"/>
+<g mask="url(#soft)" fill="none">
+${lines.join("\n")}
+<g stroke="#8CC0DB" stroke-opacity="0.3" stroke-width="1.2">${meridians}${parallels}<circle cx="${gx}" cy="${gy}" r="${r}" stroke="${GOLD}" stroke-opacity="0.45" stroke-width="1.6"/></g>
+</g>
+</svg>`;
+}
+
+await writeFile("assets/masthead-art.svg", mastheadSvg());
 await writeFile("assets/smp-news-logo.svg", logoSvg());
 await writeFile("assets/favicon.svg", iconSvg());
 // For the web app manifest and phones' home screens, which want a PNG.
