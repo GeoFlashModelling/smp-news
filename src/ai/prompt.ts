@@ -24,7 +24,7 @@ Rules:
 - Leave out profanity and slogans; describe them instead (for example: "protesters carried anti-AI banners").
 - Attribute allegations, accusations and disputed claims to the outlet or person making them (for example: "..., ABC News reported").
 - headline: a plain, factual headline of at most 12 words, in sentence case (capital letters only for the first word and for names). No questions, no clickbait, no quotes from people. When the reports' titles or text name the main person, organisation or place, name them in the headline rather than describing them ("Neil Gaiman faces new allegations", not "Allegations made against a British author"), unless a rule below forbids naming.
-- summary: the whole story in your own words, one sentence per item, written to be read as about three short paragraphs: first what happened; then the details the reports give (who, where, when, numbers, how it unfolded, and anything only one outlet reports, saying which outlet); then reactions, consequences or what happens next. A reader should understand the event without opening the sources, so include every distinct fact the reports give: background, figures, places, times, what people said, reactions and next steps all count. The request gives a target number of sentences; reach it, since several reports almost always hold that much. Write fewer only when the reports truly run out of facts, and never repeat a fact or pad to reach the number; no sentences about what the reports leave out. Outlets' opening lines are much alike, so word your first sentence differently from all of them.
+- summary: the whole story in your own words, one sentence per item, written to be read as about three short paragraphs: first what happened, in an opening sentence that stands on its own for a reader who knows nothing of the story (who or what, what happened, and where: the country, and the city or state when the reports give them; never open with "This", "It", "The decision" or anything else that points back to a headline); then the details the reports give (who, where, when, numbers, how it unfolded, and anything only one outlet reports, saying which outlet); then reactions, consequences or what happens next. A reader should understand the event without opening the sources, so include every distinct fact the reports give: background, figures, places, times, what people said, reactions and next steps all count. The request gives a target number of sentences; reach it, since several reports almost always hold that much. Write fewer only when the reports truly run out of facts, and never repeat a fact or pad to reach the number; no sentences about what the reports leave out. Outlets' opening lines are much alike, so word your first sentence differently from all of them.
 - differences: only where outlets genuinely disagree about the same fact (different figures, a different account of what happened, or one outlet disputing another). Name the outlets in the text and list each of them in "sources". Differences of emphasis, framing or detail are not disagreements. Usually this is empty, and an empty list is better than a weak one.`;
 
 /** Text the model may see for an item: headline plus feed description, with any delimiter look-alikes removed. */
@@ -60,7 +60,31 @@ export function selectSources(items: Item[]): SourceBlock[] {
       if (next && picked.length < MAX_SOURCES) picked.push(next);
     }
   }
+  // Spare places go to an owner's other reports when they add facts: PerthNow, The West and 7News each describe
+  // a WA story their own way, and one line from each is far more to write from than one line alone.
+  const extra = eligible.filter((i) => !picked.includes(i)).sort((a, b) => sourceText(b).length - sourceText(a).length);
+  for (const item of extra) {
+    if (picked.length >= MAX_SOURCES) break;
+    const sameOwner = picked.filter((p) => p.source.owner_group === item.source.owner_group).length;
+    if (sameOwner < PER_OWNER && !picked.some((p) => sameText(sourceText(p), sourceText(item)))) picked.push(item);
+  }
   return picked.map((item, n) => ({ id: `S${n + 1}`, item, text: sourceText(item) }));
+}
+
+/** At most this many reports from one owner group, its first plus two that say something different. */
+const PER_OWNER = 3;
+
+/** Syndicated copies and near-copies: most of the shorter one's words are in the other. */
+function sameText(a: string, b: string): boolean {
+  const wordsOf = (t: string) => new Set(t.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+  const [x, y] = [wordsOf(a), wordsOf(b)];
+  const [small, big] = x.size <= y.size ? [x, y] : [y, x];
+  return [...small].filter((w) => big.has(w)).length >= small.size * 0.6;
+}
+
+/** Independent owner groups among the reports given to the model: one owner's several reports are still one outlet. */
+export function ownerCount(blocks: SourceBlock[]): number {
+  return new Set(blocks.map((b) => b.item.source.owner_group)).size;
 }
 
 /** Added for court and crime stories; validate.ts checks the attribution. */
@@ -91,7 +115,7 @@ const BRIEF_SENTENCES = 3;
 
 export function summarySentences(blocks: SourceBlock[], mode: LegalMode = "normal"): number {
   const material = blocks.reduce((n, b) => n + b.item.title.length + b.text.length, 0);
-  const n = Math.max(blocks.length === 1 ? 2 : MIN_SENTENCES, Math.min(MAX_SENTENCES, Math.round(material / SENTENCE_CHARS)));
+  const n = Math.max(ownerCount(blocks) === 1 ? 2 : MIN_SENTENCES, Math.min(MAX_SENTENCES, Math.round(material / SENTENCE_CHARS)));
   return mode === "brief" ? Math.min(n, BRIEF_SENTENCES) : n;
 }
 

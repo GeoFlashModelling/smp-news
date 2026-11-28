@@ -1,6 +1,6 @@
 import type { LegalMode } from "./legal-risk.js";
 import { namedByOutlets } from "./named.js";
-import { summarySentences, type SourceBlock } from "./prompt.js";
+import { ownerCount, summarySentences, type SourceBlock } from "./prompt.js";
 import { CLAIM_LISTS, type Claim, type ClaimList, type StorySummary } from "./schema.js";
 
 /**
@@ -25,6 +25,8 @@ function words(text: string): string[] {
   return text
     .toLowerCase()
     .normalize("NFKD")
+    // "Australia's" supports "Australia" and "New Zealand's" supports "New Zealand".
+    .replace(/[\u2018\u2019\u201B']s\b/g, "")
     .replace(/[\u2018\u2019\u201B']/g, "")
     .replace(/[^\p{L}\p{N}%$.]+/gu, " ")
     .replace(/\.(?!\d)/g, " ")
@@ -209,10 +211,18 @@ const IDENTIFYING =
   /\b(daughters?|sons?|step\w+|niece|nephew|grand(daughter|son|child\w*)|wife|husband|partner|girlfriend|boyfriend|mother|father|mum|dad|brother|sister|uncle|aunt|cousin|relatives?|teacher|coach|school|street|road|suburb|home in)\b/i;
 const SUICIDE_METHOD = /\b(hang\w*|overdos\w*|jump\w*|fell from|poison\w*|gunshot|shot (him|her|them)self|drown\w*|method)\b/i;
 
+/** An opening that leans on something the reader hasn't seen: "The decision has drawn criticism…", "It comes after…". */
+export const POINTS_BACK = /^(this|these|that|those|it|its|they|their|he|she|his|her|the (decision|move|incident|announcement|plan|case|deal|news|change|ruling|finding|findings|comments?|remarks?|attack|call|report|development|update|outcome))\b/i;
+
+/** "S3 reported that…": the model used a source's label as if it were the outlet; the reader needs the outlet's name. */
+function labelsToOutlets(text: string, blocks: SourceBlock[]): string {
+  return text.replace(/\bS(\d+)\b/g, (label) => blocks.find((b) => b.id === label)?.item.source.name ?? label);
+}
+
 function checkClaim(claim: Claim, list: ClaimList, blocks: SourceBlock[], storyWords: Set<string>, mode: LegalMode, people = new Set<string>()): string[] {
   const careful = mode !== "normal";
   const errors: string[] = [];
-  const text = typeof claim.text === "string" ? stripLabels(claim.text) : "";
+  const text = typeof claim.text === "string" ? labelsToOutlets(stripLabels(claim.text), blocks) : "";
   claim.text = text;
   if (!text) return ["empty text"];
   if (text.length > MAX_CLAIM_CHARS) errors.push("text too long");
@@ -228,7 +238,7 @@ function checkClaim(claim: Claim, list: ClaimList, blocks: SourceBlock[], storyW
   if (!Array.isArray(claim.cites) || claim.cites.length === 0) return [...errors, "no citations"];
 
   const textWords = words(text);
-  const copyRun = blocks.length === 1 ? COPY_RUN_WORDS_SINGLE : COPY_RUN_WORDS;
+  const copyRun = ownerCount(blocks) === 1 ? COPY_RUN_WORDS_SINGLE : COPY_RUN_WORDS;
   for (const block of blocks) {
     if (longestRun(textWords, words(`${block.item.title} ${block.text}`)) >= copyRun) errors.push(`copies wording from ${block.id}`);
   }
@@ -301,13 +311,18 @@ export function validateSummary(raw: unknown, blocks: SourceBlock[], headlines: 
 
   const clean: StorySummary = { headline, summary: [], differences: [] };
   // With one report there is nothing to compare, and a sensitive story gets no detail beyond its brief summary.
-  const single = blocks.length === 1;
+  const single = ownerCount(blocks) === 1;
   const maxSentences = summarySentences(blocks, mode);
+  let lede = true;
   for (const list of single || mode === "brief" ? (["summary"] as const) : CLAIM_LISTS) {
     const all = Array.isArray(draft[list]) ? (draft[list] as unknown[]).map(asClaim) : [];
     const claims = list === "summary" ? all.slice(0, maxSentences) : all;
-    for (const claim of claims) {
+    for (const [n, claim] of claims.entries()) {
       const errors = checkClaim(claim, list, blocks, allWords, mode, people);
+      const opening = list === "summary" && n === 0;
+      if (opening && POINTS_BACK.test(claim.text)) errors.push("the first sentence must say who, what and where on its own, without pointing back");
+      // Without its opening sentence a story starts mid-way ("The decision has drawn criticism…"): retry instead.
+      if (opening && errors.length) lede = false;
       if (errors.length === 0) {
         clean[list].push({ text: claim.text, cites: claim.cites });
         result.kept++;
@@ -322,6 +337,8 @@ export function validateSummary(raw: unknown, blocks: SourceBlock[], headlines: 
   const minSentences = single || mode === "brief" ? 1 : 2;
   if (clean.summary.length < minSentences) result.errors.push(`summary has ${clean.summary.length} usable sentences; at least ${minSentences} needed`);
   const total = result.kept + result.dropped;
-  const failed = !headline || result.errors.some((e) => e.startsWith("headline") || e.startsWith("link")) || clean.summary.length < minSentences || (total > 0 && result.dropped / total > MAX_DROPPED_SHARE);
+  if (!lede) result.errors.push("summary: the opening sentence failed its checks; write a new one that passes");
+  const failed =
+    !headline || !lede || result.errors.some((e) => e.startsWith("headline") || e.startsWith("link")) || clean.summary.length < minSentences || (total > 0 && result.dropped / total > MAX_DROPPED_SHARE);
   return { ...result, summary: failed ? null : clean };
 }

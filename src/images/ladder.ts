@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { USER_AGENT } from "../lib/http.js";
-import { countriesIn } from "../lib/cluster.js";
+import { countriesIn, namesOtherCountry } from "../lib/cluster.js";
 import type { Story } from "../lib/stories.js";
 import type { ImageCache } from "./cache.js";
 import { photoScores } from "./clip.js";
@@ -140,8 +140,8 @@ const TOPICS: Topic[] = [
 ];
 
 /** Politics: the parliament of the state the story is about, else Parliament House in Canberra. */
-const POLITICS = /\b(parliament|government|ministers?|premier(?! League)|MPs?|senate|senators?|legislation|legislative|bill|elections?|polls?|polling|voters?|vote|campaign|Labor|Liberals?|Coalition|Greens|One Nation|Nationals|Teals?|opposition|Prime Minister|PM|Albanese|cabinet)\b/i;
-const FEDERAL = /\b(federal|Canberra|Albanese|Prime Minister|PM|senate|senators?|Commonwealth)\b/i;
+const POLITICS = /\b(parliament|government|ministers?|premier(?! League)|MPs?|senate|senators?|legislation|legislative|bill|elections?|polls?|polling|voters?|vote|campaign|Labor|Liberals?|Coalition|Greens|One Nation|Nationals|Teals?|opposition|Prime Minister|PM|(?<!Francesca )Albanese|cabinet)\b/i;
+const FEDERAL = /\b(federal|Canberra|(?<!Francesca )Albanese|Prime Minister|PM|senate|senators?|Commonwealth)\b/i;
 /** A state's politics: its parliament, never Canberra's; no parliament when the story doesn't say which state. */
 const STATE_POLITICS = /\b(premiers?(?! League)|state (election|government|parliament|budget|MPs?|Labor|Liberals?))\b/i;
 /** About the whole country: Australia's landscapes, not the state of the outlet that filed it. */
@@ -168,7 +168,7 @@ const courtPool = (c: { subject: string; categories: string[] }): Pool => ({ ...
 /** A crime story with no state, place or court (owner: never without a photo) shows no place at all. */
 const JUSTICE: Pool = { subject: "Justice", categories: ["Scales of justice", "Gavels", "Courtrooms", "Witness stands", "Jury boxes"], looks: "a photo of the scales of justice, a judge's gavel or a courtroom" };
 /** Words of Australian politics: a headline with them is an Australian story whatever country it names. */
-const AUSTRALIAN_POLITICS = /\b(PM|Albanese|Canberra|federal|Coalition|Labor|Liberals?|Greens|One Nation|Nationals|Teals?|Dutton|Ley)\b/;
+const AUSTRALIAN_POLITICS = /\b(PM|(?<!Francesca )Albanese|Canberra|federal|Coalition|Labor|Liberals?|Greens|One Nation|Nationals|Teals?|Dutton|Ley)\b/;
 /** "British PM Burnham" is another country's PM, so it is not a word of Australian politics. */
 function australianPolitics(line: string): boolean {
   const own = line.replace(/\b(\p{Lu}[\p{L}.]+)\s+PM\b/gu, (all, word: string) => ([...countriesIn(word)].some((c) => c !== "Australia") ? word : all));
@@ -263,6 +263,8 @@ const parliamentPool = (p: { subject: string; categories: string[] }): Pool => (
  * names one (owner, 28 Nov 2026: a gaming story named only its game; a mining one "Barkly" and "MRE").
  */
 const SECTION_TOPICS: Partial<Record<string, string[]>> = { mining: ["Mining", "Oil and gas"], gaming: ["Video games"] };
+/** A section's photos when nothing else in the story leads anywhere; Politics uses its state's parliament or Canberra. */
+const SECTION_LAST: Partial<Record<string, string>> = { tech: "Technology", "science-tech": "Science", entertainment: "Film" };
 
 /** Every topic, parliament, court and home pool: built once into `POOL_FILE` by `npm run build-pools`. */
 export function fixedPools(): Pool[] {
@@ -357,6 +359,18 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
   // ("Bahrain"), and the Justice pool runs out when many crime stories abroad share it.
   const countries = abroad ? abroadAll(lines) : pools.length ? [] : [abroadOf(lines)];
   for (const country of countries) if (country && ABROAD[country]) pools.push(abroadPool(ABROAD[country]!));
+  // Last of all, the section's own photos: "Scathing report slams toothless sanctions watchdog" names no topic or place.
+  if (!crime) {
+    const last = SECTION_LAST[story.section];
+    const topic = last && TOPICS.find((t) => t.subject === last);
+    if (topic) pools.push(topicPool(topic));
+    // Only a story that names Australia, a state or Canberra's politics: the section also holds magazines' essays
+    // ("Tom Eliot's Schooldays") and other countries' politics. Never a premier's story that doesn't say which state.
+    const australian = named.has("Australia") || region !== null || lines.some((l) => FEDERAL.test(l) || australianPolitics(l));
+    const elsewhere = abroad || named.has("New Zealand") || (!named.has("Australia") && namesOtherCountry(lines.join(" | ")));
+    const unknownState = !region && lines.some((l) => STATE_POLITICS.test(l));
+    if (story.section === "politics" && australian && !elsewhere && !unknownState) pools.push(parliamentPool(PARLIAMENT[region && PARLIAMENT[region] ? region : "ACT"]!));
+  }
   return pools.filter((p, i) => pools.findIndex((q) => q.subject === p.subject) === i);
 }
 

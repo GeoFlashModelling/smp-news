@@ -170,7 +170,7 @@ export function regionsIn(title: string): Set<string> {
  * Washington) are left out.
  */
 const COUNTRIES: [string, RegExp][] = [
-  ["Australia", /\b(Australia|Australians?|Aussies?|WA|NSW|Queensland(ers?)?|Tasmanian?|Victorian|South Australian?|Western Australian?|Northern Territory|Sydney|Melbourne|Brisbane|Perth|Adelaide|Hobart|Darwin|Canberra|Albanese)\b/],
+  ["Australia", /\b(Australia|Australians?|Aussies?|WA|NSW|Queensland(ers?)?|Tasmanian?|Victorian|South Australian?|Western Australian?|Northern Territory|Sydney|Melbourne|Brisbane|Perth|Adelaide|Hobart|Darwin|Canberra|(?<!Francesca )Albanese)\b/],
   ["New Zealand", /\b(New Zealand(ers?)?|NZ|Kiwis|Aotearoa|Auckland|Wellington|Christchurch|Dunedin|Otago|Waikato|Tauranga|Luxon)\b/],
   ["United Kingdom", /\b(UK|U\.K\.|Britain|British|England|English|Scotland|Scottish|Wales|Welsh|London|Starmer|Yorkshire|Leeds|Manchester|Liverpool|Birmingham|Glasgow|Edinburgh|Cardiff|Belfast)\b/],
   ["United States", /\b(US|U\.S\.|USA|America|Americans?|Trump|White House|Pentagon|Congress)\b/],
@@ -194,6 +194,18 @@ const COUNTRIES: [string, RegExp][] = [
   ["Philippines", /\b(Philippines|Filipino|Manila)\b/],
   ["Papua New Guinea", /\b(Papua New Guinea|PNG|Port Moresby)\b/],
 ];
+
+/**
+ * Countries `countriesIn` (which also keeps stories apart, so stays short) doesn't know: "Costa Rica denies entry to UN
+ * expert" in the ABC's Australia feed is world news. Countries and cities only: "Thai" or "Greek" is often a restaurant or
+ * festival here. Names shared with people, US states or Australian towns
+ * (Georgia, Jordan, Chad, Turkey, Denmark) are left out.
+ */
+const OTHER_COUNTRIES =
+  /\b(Ireland|Dublin|Netherlands|Amsterdam|Belgium|Brussels|Switzerland|Geneva|Austria|Vienna|Sweden|Norway|Finland|Copenhagen|Iceland|Portugal|Lisbon|Greece|Athens|Cyprus|Malta|Hungary|Czech|Prague|Slovakia|Romania|Bulgaria|Serbia|Croatia|Bosnia|Albania|Kosovo|Belarus|Lithuania|Latvia|Estonia|Moldova|Armenia|Azerbaijan|Kazakhstan|Türkiye|Ankara|Istanbul|Syria|Damascus|Lebanon|Beirut|Yemen|Saudi|Riyadh|Qatar|Doha|Bahrain|UAE|Dubai|Abu Dhabi|Oman|Kuwait|Egypt|Cairo|Libya|Tunisia|Algeria|Morocco|Sudan|Ethiopia|Somalia|Kenya|Nairobi|Uganda|Rwanda|Tanzania|Nigeria|Niger|Ghana|Mali|Senegal|Congo|Zimbabwe|Mozambique|South Africa|Afghanistan|Kabul|Pakistan|Bangladesh|Sri Lanka|Nepal|Myanmar|Thailand|Bangkok|Vietnam|Cambodia|Laos|Malaysia|Kuala Lumpur|Singapore|Taiwan|Hong Kong|Korea|Seoul|Pyongyang|Mongolia|Brazil|Argentina|Chile|Colombia|Venezuela|Ecuador|Peru|Bolivia|Paraguay|Uruguay|Costa Rica|Panama|Nicaragua|Honduras|Guatemala|El Salvador|Cuba|Haiti|Jamaica|Fiji|Samoa|Tonga|Vanuatu|Solomon Islands|Timor-Leste|East Timor|Nauru|Kiribati|Tuvalu|Greenland|Vatican)\b/;
+export function namesOtherCountry(text: string): boolean {
+  return OTHER_COUNTRIES.test(text);
+}
 
 export function countriesIn(title: string): Set<string> {
   // "New South Wales" isn't Wales; "New England" may be Australia or the US.

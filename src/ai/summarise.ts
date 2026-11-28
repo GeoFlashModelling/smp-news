@@ -6,10 +6,10 @@ import type { Story } from "../lib/stories.js";
 import { geminiJson, GeminiDailyQuotaError } from "./gemini.js";
 import { legalMode, type LegalMode } from "./legal-risk.js";
 import type { ModelReply } from "./ollama.js";
-import { selectSources, summarySentences, SYSTEM_PROMPT, userPrompt, type SourceBlock } from "./prompt.js";
+import { ownerCount, selectSources, summarySentences, SYSTEM_PROMPT, userPrompt, type SourceBlock } from "./prompt.js";
 import { namedByOutlets } from "./named.js";
 import type { StorySummary } from "./schema.js";
-import { validateSummary } from "./validate.js";
+import { POINTS_BACK, validateSummary } from "./validate.js";
 
 /** The outlet behind a citation label (S1, S2, ...), kept with the summary so the labels still resolve next hour. */
 export interface CitedSource {
@@ -49,9 +49,11 @@ const LEGAL_RULES = 2;
 /**
  * 2: summaries sized to the material, up to three paragraphs (8 Nov 2026). 3: the summary is the whole write-up, plus
  * real disagreements only (28 Nov 2026); a 3 is needed to show its differences list. Only write-ups older than
- * REWRITE_FORMAT are rewritten, so the change doesn't spend a day's allowance rewriting the site.
+ * REWRITE_FORMAT are rewritten, so the change doesn't spend a day's allowance rewriting the site. 4: an opening sentence that
+ * stands on its own, and an owner's other reports as material (28 Nov 2026); older write-ups are rewritten once only
+ * when they are one or two sentences and the reports now hold twice that, or they open mid-story (`needsFuller`).
  */
-export const FORMAT = 3;
+export const FORMAT = 4;
 const REWRITE_FORMAT = 2;
 /** Bump when the support checks are relaxed or fixed, so stories that failed the old ones are tried again (10 Nov 2026: brief stories need one sentence; headline openers, country aliases, one dropped sentence in three; Title Case headlines not read as names. 28 Nov 2026: no quotes; names run into numbers, initials and NZ/America; half the sentences may be dropped). */
 const CHECKS = 5;
@@ -184,8 +186,14 @@ async function loadState(file: string, now: Date): Promise<State> {
  */
 export function summarisable(story: Story): SourceBlock[] | null {
   const blocks = selectSources(story.items);
-  if (blocks.length >= MIN_SOURCES) return blocks;
-  return blocks.length === 1 && blocks[0]!.text.length >= SINGLE_MIN_CHARS ? blocks : null;
+  if (ownerCount(blocks) >= MIN_SOURCES) return blocks;
+  return blocks.reduce((n, b) => n + b.text.length, 0) >= SINGLE_MIN_CHARS ? blocks : null;
+}
+
+/** A write-up from before FORMAT 4 that a reader can't follow: one or two sentences where the reports now hold twice that, or an opening that points back. */
+function needsFuller(summary: StorySummary, target: number): boolean {
+  const sentences = summary.summary;
+  return (sentences.length <= 2 && target >= 2 * sentences.length) || POINTS_BACK.test(sentences[0]?.text ?? "");
 }
 
 function needsWriting(prev: StoryWriteup | undefined, story: Story, blocks: SourceBlock[], mode: LegalMode, now: Date): boolean {
@@ -194,9 +202,10 @@ function needsWriting(prev: StoryWriteup | undefined, story: Story, blocks: Sour
   if (!prev.summary) return (prev.checks ?? 1) < CHECKS || ((prev.failures ?? 1) < MAX_FAILURES && hoursSince >= RETRY_GAP_HOURS);
   if ((prev.failures ?? 0) >= MAX_FAILURES) return false;
   // Written from one outlet and now covered by more: rewrite once as a comparison.
-  if (prev.owners.length < MIN_SOURCES && blocks.length >= MIN_SOURCES) return true;
+  if (prev.owners.length < MIN_SOURCES && ownerCount(blocks) >= MIN_SOURCES) return true;
   // Written in the old short format when the reports support a fuller account: rewrite once, longer.
   if ((prev.format ?? 1) < REWRITE_FORMAT && prev.summary.summary.length < summarySentences(blocks, mode) - 1) return true;
+  if ((prev.format ?? 1) < 4 && needsFuller(prev.summary, summarySentences(blocks, mode))) return true;
   if ((prev.naming ?? 0) < NAMING) {
     const named = [...namedByOutlets(blocks, mode).keys()];
     if (named.length && !named.some((s) => prev.summary!.headline.toLowerCase().includes(s))) return true;

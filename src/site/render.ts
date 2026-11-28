@@ -1,6 +1,6 @@
 import { legalMode, SUICIDE } from "../ai/legal-risk.js";
 import type { Claim, ClaimList } from "../ai/schema.js";
-import { FORMAT, summarisable, type StoryWriteup } from "../ai/summarise.js";
+import { summarisable, type StoryWriteup } from "../ai/summarise.js";
 import { isLocal, LOCAL_SECTIONS, reliabilityNote, type Section, type Source } from "../config/sources.js";
 import type { Photo } from "../images/wikimedia.js";
 import type { Fact, Facts } from "../lib/facts.js";
@@ -236,6 +236,7 @@ function sourceRow(item: Item): string {
 }
 
 /** Write-ups before FORMAT 3 (28 Nov 2026) hold agreed, one-outlet, framing and conflict lists; none are shown. */
+const DIFFERENCES_FORMAT = 3;
 const CLAIM_HEADINGS: Record<Exclude<ClaimList, "summary">, string> = {
   differences: "Where the outlets differ",
 };
@@ -274,7 +275,7 @@ function writeupBlock(story: Story, root: string): string {
     return `<div class="callout">${why} Grouping is automatic and can make mistakes: <a href="${root}about/#corrections">tell us</a> if a report doesn't belong here.</div>`;
   }
   const lists = (Object.keys(CLAIM_HEADINGS) as (keyof typeof CLAIM_HEADINGS)[])
-    .filter((l) => (w.format ?? 1) >= FORMAT && (s[l] ?? []).length > 0)
+    .filter((l) => (w.format ?? 1) >= DIFFERENCES_FORMAT && (s[l] ?? []).length > 0)
     .map((l) => `<h2>${CLAIM_HEADINGS[l]}</h2><ul class="claims">${s[l].map((c) => `<li>${claimText(c, w)}</li>`).join("")}</ul>`)
     .join("");
   const mode = legalMode(story.items);

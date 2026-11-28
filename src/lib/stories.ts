@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { isLocal, LOCAL_SECTIONS, SECTIONS, toBarLean, type BarLean, type LocalSection, type Section, type Source } from "../config/sources.js";
-import { countriesIn, tokenize, townStatesIn, type Cluster } from "./cluster.js";
+import { countriesIn, namesOtherCountry, tokenize, townStatesIn, type Cluster } from "./cluster.js";
 import { isLegalRisk } from "../ai/legal-risk.js";
 import type { StoryWriteup } from "../ai/summarise.js";
 import type { Photo } from "../images/wikimedia.js";
@@ -154,7 +154,7 @@ function pathOf(url: string): string {
   }
 }
 const AU_PLACES =
-  /\b(Australia|Australians?|Aussies?|Sydney|Melbourne|Brisbane|Adelaide|Hobart|Darwin|Canberra|Gold Coast|NSW|Victoria|Victorian(?![- ](era|home|house|terrace|mansion|villa|townhouse|property|building|style)s?\b)|Queensland(ers)?|Tasmanian?|Albanese|Parliament House)\b/;
+  /\b(Australia|Australians?|Aussies?|Sydney|Melbourne|Brisbane|Adelaide|Hobart|Darwin|Canberra|Gold Coast|NSW|Victoria|Victorian(?![- ](era|home|house|terrace|mansion|villa|townhouse|property|building|style)s?\b)|Queensland(ers)?|Tasmanian?|(?<!Francesca )Albanese|Parliament House)\b/;
 /** Unambiguous New Zealand places and names; Canterbury, Nelson and Hastings are left out because Australia and the UK have them too. */
 const NZ_PLACES =
   /\b(New Zealand(ers?)?|NZ|Aotearoa|Kiwis|Auckland|Wellington|Christchurch|Dunedin|Tauranga|Rotorua|Queenstown|Invercargill|Palmerston North|Whang[aā]rei|New Plymouth|Napier|Gisborne|Waikato|Otago|Northland|Taranaki|Hawke's Bay|Bay of Plenty|Southland|Wairarapa|Coromandel|M[aā]ori|Waitangi|Luxon|Hipkins)\b/;
@@ -200,7 +200,8 @@ function itemSections(item: Item, text: string): readonly Section[] {
 /** Names another country and nowhere in Australia: a WA outlet's report of a strike in Gaza is world news. */
 function abroad(text: string): boolean {
   const countries = countriesIn(text);
-  return !countries.has("Australia") && !AU_PLACES.test(text) && [...countries].some((c) => c !== "New Zealand");
+  if (countries.has("Australia") || AU_PLACES.test(text)) return false;
+  return [...countries].some((c) => c !== "New Zealand") || namesOtherCountry(text);
 }
 
 /**

@@ -21,6 +21,8 @@ import { keepApart, saysMixed, splitApart } from "../lib/apart.js";
 import { clusterItems, regionsIn, townStatesIn } from "../lib/cluster.js";
 import { stripBoilerplate, type Item } from "../lib/normalise.js";
 import { drifted, type StoryWriteup } from "../ai/summarise.js";
+import { ownerCount, selectSources, type SourceBlock } from "../ai/prompt.js";
+import { validateSummary } from "../ai/validate.js";
 import { reviewList } from "../site/review.js";
 import { notAPhotoFile, safeDecode, type Photo } from "../images/wikimedia.js";
 
@@ -259,6 +261,71 @@ await check("a WA outlet's report of a strike abroad is World; a passing mention
   home.headline = home.items[0]!;
   fileByTitle(home);
   assert.equal(home.section, "australia");
+});
+
+await check("Francesca Albanese is not the PM, and Costa Rica, Nigeria and Niger are abroad", () => {
+  const item = (source: string, sections: string[], title: string, summary: string, path: string) =>
+    ({ title, summary, url: `https://example.com${path}`, sections, source: { id: source, ai_input_allowed: true } }) as unknown as Item;
+  const filed = (...items: Item[]) => {
+    const story = { items, headline: items[0]! } as unknown as Story;
+    fileByTitle(story);
+    return story.section;
+  };
+  const everySection = ["australia", "world", "politics", "sport"];
+  assert.equal(filed(item("abc", everySection, "UN rapporteur Francesca Albanese denied entry at Costa Rica Airport", "She spent two nights at the airport.", "/news/a")), "world");
+  assert.equal(filed(item("abc", everySection, "Armed men kill 17 villagers in Nigeria's Plateau state", "", "/news/b")), "world");
+  assert.equal(filed(item("abc", everySection, "Armed group kills 13 soldiers in western Niger attack", "", "/news/c")), "world");
+  assert.equal(filed(item("abc", everySection, "Albanese defends gas reservation scheme", "", "/news/d")), "australia");
+});
+
+await check("a story with nothing else to show falls back on its section's photos", () => {
+  const story = (titles: string[], section: string) => ({ ...reports(titles), section }) as Story;
+  const pools = (s: Story) => ladderPools(s, [], false).map((p) => p.subject);
+  assert.deepEqual(pools(story(["Scathing report slams toothless sanctions watchdog", "Strongly worded letters, little action: Report finds Australia's sanctions office is toothless"], "politics")), ["Parliament House, Canberra"]);
+  assert.deepEqual(pools(story(["Tom Eliot's Schooldays"], "politics")), []);
+  assert.deepEqual(pools(story(["Marine Le Pen feels under threat in France"], "politics")), ["Paris"]);
+  assert.deepEqual(pools(story(["X finally gets parental controls after 20 years"], "tech")), ["Technology"]);
+  assert.deepEqual(pools(story(["Avengers: Doomsday has brought with it more 'Marvel homework' than ever"], "entertainment")), ["Film"]);
+  assert.ok(!pools(story(["Costa Rica denies entry to UN human rights expert Francesca Albanese"], "politics")).some((p) => p.startsWith("Parliament")));
+  assert.deepEqual(ladderPools(story(["Man charged after watchdog raid"], "politics"), [], true).map((p) => p.subject), ["Justice"]);
+});
+
+await check("an owner's other reports add material; syndicated copies don't", () => {
+  const src = (id: string, owner: string) => ({ id, name: id, owner_group: owner, ai_input_allowed: true, content_type: "news", lean: null });
+  const item = (id: string, owner: string, summary: string) => ({ title: `${id} title`, summary, source: src(id, owner) }) as unknown as Item;
+  const blocks = selectSources([
+    item("perthnow", "Seven West Media", "A young father has died after an alleged bashing at a Perth playground sparked by a scooter dispute."),
+    item("the-west", "Seven West Media", "Police say the man, 28, was punched outside the playground in Bassendean on Thursday evening and died in hospital."),
+    item("7news", "Seven West Media", "A young father has died after an alleged bashing at a Perth playground sparked by a scooter dispute on Thursday."),
+  ]);
+  assert.equal(blocks.length, 2);
+  assert.ok(blocks.some((b) => b.item.source.id === "the-west"));
+  assert.equal(ownerCount(blocks), 1);
+});
+
+await check("the opening sentence must pass and stand alone; S-labels become outlet names; possessives support names", () => {
+  const src = (id: string, owner: string, name: string) => ({ id, name, owner_group: owner, ai_input_allowed: true, content_type: "news", lean: null });
+  const block = (id: string, owner: string, name: string, title: string, text: string): SourceBlock => ({ id, item: { title, summary: text, source: src(id, owner, name) } as unknown as Item, text });
+  const blocks = [
+    block("S1", "ABC", "ABC News", "UN rapporteur denied entry at Costa Rica airport", "Francesca Albanese spent two nights at the airport after Costa Rica refused her entry."),
+    block("S2", "Alibaba", "South China Morning Post", "Costa Rica bars UN expert", "UN human rights chief Volker Turk said he was deeply concerned and urged New Zealand's and Australia's allies to speak."),
+  ];
+  const answer = (first: string) => ({
+    headline: "Costa Rica bars UN expert Francesca Albanese",
+    summary: [
+      { text: first, sources: ["S1"] },
+      { text: "Volker Turk said he was deeply concerned, the South China Morning Post reported.", sources: ["S2"] },
+      { text: "Allies in Australia and New Zealand were urged to speak, S2 reported.", sources: ["S2"] },
+    ],
+    differences: [],
+  });
+  const ok = validateSummary(answer("Costa Rica refused entry to UN expert Francesca Albanese, who waited two nights at the airport."), blocks);
+  assert.ok(ok.summary, ok.errors.join("; "));
+  assert.equal(ok.summary!.summary[2]!.text, "Allies in Australia and New Zealand were urged to speak, South China Morning Post reported.");
+  const back = validateSummary(answer("The decision has drawn public criticism from the UN."), blocks);
+  assert.equal(back.summary, null);
+  const unsupported = validateSummary(answer("Costa Rica refused entry to Francesca Albanese at Juan Santamaria airport in San Jose."), blocks);
+  assert.equal(unsupported.summary, null);
 });
 
 await check("a Victorian home in London, a recall in NZ and a football report are not local news", () => {
