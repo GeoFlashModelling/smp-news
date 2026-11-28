@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isLegalRisk } from "../ai/legal-risk.js";
 import type { Story } from "../lib/stories.js";
@@ -28,6 +29,17 @@ import { isCrimeStory, isPoliceStandIn, looksLikePolice, oldPoliceStandIn, polic
 import { ladderPools, poolChoices, showsPool, stillInPool } from "./ladder.js";
 import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
+
+/**
+ * The picture machines choose at the same time and cannot see each other's new picks, so two could give one pool
+ * photo to two stories, and the publish run shows it only once (28 Nov 2026: 13 files, the Video games and Mining
+ * pools' busy stories left with the section artwork). Each machine tries its own share of a shared list first.
+ */
+function ownShareFirst<T>(files: T[], src: (file: T) => string, shard: { index: number; count: number } | undefined): T[] {
+  if (!shard || shard.count < 2) return files;
+  const mine = (file: T) => parseInt(createHash("sha1").update(fileKey(src(file))).digest("hex").slice(0, 8), 16) % shard.count === shard.index;
+  return [...files.filter(mine), ...files.filter((file) => !mine(file))];
+}
 
 const COMMONS_SEARCHES_PER_EDITION = 300;
 const OPENVERSE_SEARCHES_PER_EDITION = 60;
@@ -244,7 +256,7 @@ export async function selectPhotos(
        * purpose, so the photo check (does it show this story?) would refuse it every time: CLIP checks it is a police car.
        */
       const standIn = async (story: Story): Promise<Photo | null> => {
-        for (const photo of await policePhotos(story, cache)) {
+        for (const photo of ownShareFirst(await policePhotos(story, cache), (p) => p.src, options.shard)) {
           if (blocked(lib, photo.subject, photo, used) || !longEnoughToShow(photo) || !realPhoto(photo)) continue;
           if (await looksLikePolice(photo, cache)) return photo;
         }
@@ -255,7 +267,7 @@ export async function selectPhotos(
         for (const pool of ladderPools(story, await storyEntities(story, cache), crime)) {
           const { photos, checked } = await poolChoices(pool, cache);
           let checks = 0;
-          for (const photo of storyOrder(story.id, photos, (p) => p.src)) {
+          for (const photo of ownShareFirst(storyOrder(story.id, photos, (p) => p.src), (p) => p.src, options.shard)) {
             if (blocked(lib, pool.subject, photo, used)) continue;
             if (checked || (await showsPool(photo, pool, cache))) return photo;
             if (++checks >= POOL_CHECKS) break;
