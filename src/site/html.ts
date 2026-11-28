@@ -123,7 +123,7 @@ export function page(o: PageOptions): string {
 <a class="skip" href="#main">Skip to stories</a>
 <header class="masthead">
   <div class="wrap mast-row">
-    <a class="brand" href="${o.root}" aria-label="${SITE_NAME} home"><img src="${o.root}assets/smp-news-logo.svg" alt="The SMP News" width="222" height="52"></a>
+    <a class="brand" href="${o.root}" aria-label="${SITE_NAME} home"><img src="${o.root}assets/smp-news-logo.svg" alt="The SMP News" width="161" height="52"></a>
     <p class="tagline"><strong>Our Country, Our Stories.</strong> <span>No Agenda.</span></p>
     <a class="how" href="${o.root}about/"${o.active === "about" ? ' aria-current="page"' : ""}>How this works</a>
   </div>

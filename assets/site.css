@@ -67,7 +67,7 @@ main { padding-top: 20px; padding-bottom: 40px; }
 .mast-row .how { grid-area: how; justify-self: end; }
 .mast-row .tagline { grid-area: tag; }
 .brand { display: inline-flex; align-items: center; text-decoration: none; }
-.brand img { display: block; width: 188px; height: auto; }
+.brand img { display: block; width: 140px; height: auto; }
 .how { color: #e6edf2; text-decoration: none; font-size: 13px; font-weight: 600; letter-spacing: 0.4px; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent); border-radius: 4px; white-space: nowrap; }
 .how:hover, .how[aria-current] { color: var(--navy); background: var(--gold); border-color: var(--gold); }
 .tagline { margin: 0; padding: 8px 0 0; border-top: 1px solid rgba(255, 255, 255, 0.1); text-align: center; line-height: 1.1; }
@@ -75,7 +75,7 @@ main { padding-top: 20px; padding-bottom: 40px; }
 .tagline span { display: block; margin-top: 4px; font: 700 11px/1.2 var(--sans); letter-spacing: 3.5px; text-transform: uppercase; color: var(--gold); }
 @media (min-width: 1040px) {
   .mast-row { grid-template-columns: 1fr auto 1fr; grid-template-areas: "brand tag how"; padding-top: 20px; padding-bottom: 20px; }
-  .brand img { width: 240px; }
+  .brand img { width: 180px; }
   .tagline { padding: 6px 28px; border-top: 0; border-inline: 1px solid rgba(255, 255, 255, 0.12); }
   .tagline strong { font-size: 26px; }
   .tagline span { margin-top: 6px; font-size: 12px; letter-spacing: 4.5px; }
