@@ -36,9 +36,14 @@ import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js
  * photo to two stories, and the publish run shows it only once (28 Nov 2026: 13 files, the Video games and Mining
  * pools' busy stories left with the section artwork). Each machine tries its own share of a shared list first.
  */
+function ownShare(src: string, shard: { index: number; count: number } | undefined): boolean {
+  if (!shard || shard.count < 2) return true;
+  return parseInt(createHash("sha1").update(fileKey(src)).digest("hex").slice(0, 8), 16) % shard.count === shard.index;
+}
+
 function ownShareFirst<T>(files: T[], src: (file: T) => string, shard: { index: number; count: number } | undefined): T[] {
   if (!shard || shard.count < 2) return files;
-  const mine = (file: T) => parseInt(createHash("sha1").update(fileKey(src(file))).digest("hex").slice(0, 8), 16) % shard.count === shard.index;
+  const mine = (file: T) => ownShare(src(file), shard);
   return [...files.filter(mine), ...files.filter((file) => !mine(file))];
 }
 
@@ -223,6 +228,7 @@ export async function selectPhotos(
   const lose = (reason: string) => (trace.lost[reason] = (trace.lost[reason] ?? 0) + 1);
   const dropped: string[] = [];
   let repaired = 0;
+  let filled = 0;
   let owned: Story[] = [];
   try {
     const live = new Set(shown.map((story) => story.id));
@@ -276,7 +282,10 @@ export async function selectPhotos(
           const { photos, checked } = await poolChoices(pool, cache, savedOnly);
           if (savedOnly && !checked) continue;
           let checks = 0;
-          for (const photo of ownShareFirst(storyOrder(story.id, photos, (p) => p.src), (p) => p.src, options.shard)) {
+          // A saved pool's files are split between the picture machines with no overflow: two machines giving one file
+          // to two stories lost both at publish (Technology, 28 Nov 2026). The publishing run hands out what is left.
+          const order = ownShareFirst(storyOrder(story.id, photos, (p) => p.src), (p) => p.src, options.shard);
+          for (const photo of checked && minutes > 0 ? order.filter((p) => ownShare(p.src, options.shard)) : order) {
             if (blocked(lib, pool.subject, photo, used)) continue;
             if (checked || (await showsPool(photo, pool, cache))) return photo;
             if (++checks >= POOL_CHECKS) break;
@@ -341,15 +350,17 @@ export async function selectPhotos(
 
       // The publishing run (no picture time) keeps what the picture machines chose and searches nothing new. A story
       // whose held photo it dropped (most often a file two machines gave to two stories) takes a free photo from a
-      // saved pool, after every story has kept its own, rather than the section artwork.
+      // saved pool, after every story has kept its own, rather than the section artwork. So does a story the picture
+      // machines left without one: each machine offers only its own share of the saved pools.
       if (minutes <= 0) {
         why("none: no picture time in this run");
-        if (held && deathRoute(story) !== "quiet") standIns.set(story.id, async () => {
+        if (deathRoute(story) !== "quiet") standIns.set(story.id, async () => {
           const vague = await related(story, isCrimeStory(story, legal), true);
           if (!vague || !take(vague)) return;
-          why(`related: "${vague.subject}" (in place of a dropped photo)`);
+          why(`related: "${vague.subject}" (${held ? "in place of a dropped photo" : "left by the picture machines"})`);
           counts.related++;
-          repaired++;
+          if (held) repaired++;
+          else filled++;
           lib.holding[story.id] = { subject: vague.subject, photo: vague, at: now.toISOString(), reports: story.items.length };
         });
         return;
@@ -408,6 +419,7 @@ export async function selectPhotos(
     await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, owned.length) }, worker));
     for (const story of owned) await alone(story, () => standIns.get(story.id)?.());
     if (dropped.length) console.log(`Held photos dropped at publish (${dropped.length}, ${repaired} given a saved-pool photo instead): ${dropped.join("; ")}.`);
+    if (filled) console.log(`Saved-pool photos given at publish to stories the picture machines left without one: ${filled}.`);
     if (minutes > 0) {
       const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
       console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);
