@@ -220,6 +220,7 @@ export async function selectPhotos(
   const front = new Set((options.onFront ?? []).map((s) => s.id));
   const trace: PictureTrace = { why: {}, lost: {}, ...(options.detail ? { seen: {} } : {}) };
   const lose = (reason: string) => (trace.lost[reason] = (trace.lost[reason] ?? 0) + 1);
+  const dropped: string[] = [];
   let owned: Story[] = [];
   try {
     const live = new Set(shown.map((story) => story.id));
@@ -308,11 +309,14 @@ export async function selectPhotos(
         }
         return;
       }
-      if (held && !held.photo.standIn && !heldBlocked(lib, held.subject, held.photo, used) && stillAbout(held.subject, text) && fits(held.photo, story, text, legal) && (await looked(held.photo))) {
+      const refusal = held && !held.photo.standIn ? heldRefusal(held, story, text, legal, lib, used) : null;
+      if (held && !held.photo.standIn && !refusal && (await looked(held.photo))) {
         why(`kept: "${held.subject}"`);
         if (take(held.photo)) counts.event++;
         return;
       }
+      // The picture machines' picks should all stay at publish; one dropped here means the two sets of rules differ.
+      if (held && minutes <= 0) dropped.push(`${story.id} "${held.subject}": ${refusal ?? (held.photo.standIn ? (stale ? "rule changed" : "file taken by another story") : "refused by the photo check")}`);
       if (held) delete lib.holding[story.id];
 
       if (deathRoute(story) === "quiet") {
@@ -385,6 +389,7 @@ export async function selectPhotos(
     };
     await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, owned.length) }, worker));
     for (const story of owned) await alone(story, () => standIns.get(story.id)?.());
+    if (dropped.length) console.log(`Held photos dropped at publish (${dropped.length}): ${dropped.join("; ")}.`);
     if (minutes > 0) {
       const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
       console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);
@@ -421,11 +426,31 @@ function showsPerson(photo: Photo): boolean {
   return photo.person === true || (!photo.entity && isPersonName(photo.subject));
 }
 
-/** A held photo stays while the story still talks about what it was found for; a story that drifted chooses again. */
-function stillAbout(subject: string, text: string): boolean {
-  const lower = text.toLowerCase();
-  const words = subject.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 4);
-  return words.length > 0 && words.some((w) => lower.includes(w)) && groundedSearch(subject, text);
+const LINKING = new Set(["the", "and", "for", "of", "in", "on", "at", "to", "by", "an", "or", "with", "from", "into", "over"]);
+
+/**
+ * A held photo stays while the story still talks about what it was found for; a story that drifted chooses again.
+ * Never stricter than the choosing (`accept`, `safeSearches`): the publish run re-checks every held photo and drops
+ * what fails, so a stricter rule here threw away good picks every edition and sent the story back to searching
+ * (28 Nov 2026: "oil tanker" on a Brent story never saying "tanker", "KFC", "NBA" and "GBA" being under 4 letters).
+ * One word of the search must still be in the story (an acronym counts) and its capitalised words all must.
+ */
+export function stillAbout(subject: string, text: string): boolean {
+  const have = new Set(text.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+  const words = subject
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => (w.length >= 3 || /^\p{Lu}{2}$/u.test(w)) && !LINKING.has(w.toLowerCase()))
+    .map((w) => w.toLowerCase());
+  const said = words.some((w) => have.has(w) || have.has(`${w}s`) || (w.endsWith("s") && have.has(w.slice(0, -1))));
+  return said && groundedSearch(subject, text);
+}
+
+/** Why a held event photo can no longer stay, or null when it stays. */
+function heldRefusal(held: { subject: string; photo: Photo }, story: Story, text: string, legal: boolean, lib: PhotoLibrary, used: Set<string>): string | null {
+  if (heldBlocked(lib, held.subject, held.photo, used)) return "flagged, shown once or on the page already";
+  if (!stillAbout(held.subject, text)) return "the story no longer talks about it";
+  if (!fits(held.photo, story, text, legal)) return "no longer fits (person, place or size)";
+  return null;
 }
 
 const MODEL_SEARCHES = 3;

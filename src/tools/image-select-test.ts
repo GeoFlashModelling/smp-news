@@ -8,7 +8,7 @@ import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
 import { blocked, canStore, emptyLibrary, fileKey, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
-import { deathRoute, gatherCandidates, heldGrew, medicalOrder, namedEnough, policeOutgrown, realPhoto, safeSearches } from "../images/select.js";
+import { deathRoute, gatherCandidates, heldGrew, medicalOrder, namedEnough, policeOutgrown, realPhoto, safeSearches, stillAbout } from "../images/select.js";
 import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
 import { ImageCache } from "../images/cache.js";
 import { isCrimeStory, isPoliceStandIn, policeOf } from "../images/standin.js";
@@ -93,6 +93,15 @@ await check("the model's searches are refused when they name something the story
   assert.deepEqual(safeSearches(searches, text, true), ["Perth police station", "police car"]);
   assert.deepEqual(safeSearches(searches, text, false), ["James Hollands memorial", "Perth police station", "police car"]);
   assert.deepEqual(safeSearches(["Cape Town cricket stadium", "cricket ball", "ball tampering scandal", "cricket pitch"], "Sandpapergate: players speak about the Cape Town Test", false), ["Cape Town cricket stadium", "cricket ball", "ball tampering scandal"]);
+});
+
+await check("a held photo stays at publish whenever its search was allowed, and goes when the story drifts", () => {
+  assert.ok(stillAbout("oil tanker", "Brent heads for its first weekly gain in five weeks as oil prices rise"));
+  assert.ok(stillAbout("KFC", "Teen abandons bid to register 'YFC' trademark after KFC opposition"));
+  assert.ok(stillAbout("AI jobs", "The AI revolution: will I lose my job?"));
+  assert.ok(!stillAbout("Debenhams department store", "David Jones department store sales fall"));
+  assert.ok(!stillAbout("cassowary road signs", "Queensland floods close the Bruce Highway"));
+  assert.ok(!stillAbout("Bank of England", "Bank holiday trading hours"));
 });
 
 await check("a crime story's stand-in is its own state's police, and none when the state is unclear", () => {

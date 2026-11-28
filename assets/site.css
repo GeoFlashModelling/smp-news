@@ -413,6 +413,7 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--pape
 .q-diff-easy { color: var(--right-line); border-color: var(--right-line); }
 .q-diff-medium { color: var(--gold); border-color: var(--gold-2); }
 .q-diff-hard { color: var(--wrong-line); border-color: var(--wrong-line); }
+.q-diff-random { color: var(--left); border-color: var(--left); }
 .q-text { margin: 4px 0 10px; font: 600 18px/1.4 var(--serif); }
 .q-text::before { content: counter(q) ". "; color: var(--gold); }
 .q-answers { display: grid; gap: 6px; }

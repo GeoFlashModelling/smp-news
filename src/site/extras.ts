@@ -69,9 +69,9 @@ export function quizBox(quiz: Quiz | null, root: string): string {
   return `<div class="fact fact-art fact-quiz">
 <div class="fact-head"><p class="fact-label">Daily quiz</p><p class="quiz-mark" aria-hidden="true">10</p></div>
 <div class="fact-body">
-<p class="fact-title">You can do it.</p>
+<p class="fact-title">The SMP Quiz</p>
 <ul class="quiz-topics">${chips}</ul>
-<p class="fact-text">Ten questions, new at midnight Perth time. Your score stays on this device.</p>
+<p class="fact-text">Three easy, three medium, three hard and one random, new at midnight Perth time. Your score stays on this device.</p>
 <p class="quiz-play"><a class="quiz-go" href="${root}quiz/">Play today's quiz</a></p>
 </div>
 </div>`;
@@ -86,14 +86,14 @@ export function renderQuiz(quiz: Quiz | null, updated: Date): string {
 <div>
 <p class="fact-label">Daily quiz</p>
 <h1>${esc(quizDate(quiz.day))}</h1>
-<p class="note">Ten questions. Pick an answer to see if you're right. Your score stays on this device only.</p>
+<p class="note">Three easy, three medium, three hard and one random. Pick an answer to see if you're right. Your score stays on this device only.</p>
 </div>
 </header>
 <p class="quiz-score" data-quiz-score aria-live="polite"></p>
 <ol class="quiz" data-quiz="${quiz.day}">${quiz.questions
         .map(
           (q, n) => `<li class="q" data-correct="${q.correct}">
-<p class="q-meta"><span class="q-cat">${esc(q.category)}</span> <span class="q-diff q-diff-${q.difficulty}">${q.difficulty}</span></p>
+<p class="q-meta"><span class="q-cat">${esc(q.category)}</span> ${q.random ? `<span class="q-diff q-diff-random">random</span>` : `<span class="q-diff q-diff-${q.difficulty}">${q.difficulty}</span>`}</p>
 <p class="q-text" id="q${n}">${esc(q.question)}</p>
 <div class="q-answers" role="group" aria-labelledby="q${n}">${q.answers.map((a, i) => `<button type="button" data-i="${i}"><span class="q-letter">${letters[i]}</span> ${esc(a)}</button>`).join("")}</div>
 <p class="q-result" aria-live="polite"></p>
