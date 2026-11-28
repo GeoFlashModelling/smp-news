@@ -27,10 +27,13 @@ const GALLERY = ".cache/photo-pools.html";
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 let unanswered = 0;
+/** Warships are the Defence pool's subject, and the vision model refuses them as weapons (28 Nov 2026: 13 of 23). */
+const MILITARY_POOL = /defen[cs]e|military|navy|army/i;
 
 /** The picture model's verdict, kept in the build cache; a photo it could not answer for is kept. */
 async function looksFit(pool: Pool, photo: Photo, cache: ImageCache): Promise<boolean> {
-  const key = `poollook1:${pool.subject}|${photo.src}`;
+  if (MILITARY_POOL.test(`${pool.subject} ${pool.looks}`)) return true;
+  const key = `poollook3:${pool.subject}|${photo.src}`;
   const known = cache.get<boolean>(key);
   if (known !== undefined) return known;
   const verdict = await showsPoolSubject(pool.subject, photo);

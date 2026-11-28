@@ -70,32 +70,39 @@ async function ask<T>(model: PictureModel, prompt: string, schema: object): Prom
   }
 }
 
+/** Run on the owner's computer only, so it can be larger than the edition's picture model. */
+const POOL_LOOK_MODEL = process.env.POOL_LOOK_MODEL ?? "gemma4:e4b";
 const POOL_LOOK_TIMEOUT_MS = 180_000;
 
 /**
- * Whether a related-photo pool's file plainly shows the pool's subject with nobody identifiable as its main subject,
- * judged by the picture model looking at the photo with its file name (`npm run build-pools`, on this computer).
- * CLIP alone kept the US Agriculture Secretary in Share market and a Korean military exercise in Rocket launches;
- * on 28 Nov 2026 this check refused both, John Kerry in Television cameras and a posed tourist group, and passed the
- * rugby, trading-floor and hardware photos (one good AFL photo was refused too). Null when Ollama did not answer.
+ * Whether a related-photo pool's file is free of what CLIP misses: a portrait or named person, an official at an
+ * event, a military exercise, or a drawing (`npm run build-pools`, on this computer). Whether it shows the pool's
+ * subject stays CLIP's job: asked that too, the small models called AFL "soccer" and refused most match photos.
+ * Measured 28 Nov 2026 on 23 photos: gemma4:e4b 21 right (refused Perdue at the NYSE, Obama and Kerry in Television
+ * cameras, a Korean military exercise in Rocket launches and a named player; passed all 14 AFL and rugby matches;
+ * missed a posed tourist group and refused a Bloomberg terminal); qwen3.5:4b 16 right. Null when Ollama did not answer.
  */
 export async function showsPoolSubject(subject: string, photo: Photo): Promise<boolean | null> {
   try {
     const res = await fetch(photo.src.replace(/\/\d+px-/, "/330px-"), { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) return null;
     const image = Buffer.from(await res.arrayBuffer()).toString("base64");
-    const prompt = `This photo would illustrate news stories about: ${subject}. It is a generic background photo, used beside many different stories.
-Its file name is: "${photo.title ?? ""}".
-Answer YES only if it is a real photograph that plainly shows that subject, and no identifiable person is its main subject (people small in a crowd or seen from behind are fine). Answer NO when the file name names a person or an official, for a portrait or a named person at work, a staged official event, a military exercise, a drawing, 3D render or screenshot, or a photo of something else.
-Answer YES or NO first, then at most ten words why.`;
+    const prompt = `A news site uses this photo as a generic background picture for stories about: ${subject}. Its file name is: "${photo.title ?? ""}".
+Does the photo have any of these faults?
+- it is a portrait or posed photo of one person or a small group, or the file name names a person
+- it shows a politician or official at an event
+- it shows soldiers, weapons or a military exercise (unless the subject is defence or the military)
+- it is a drawing, painting, 3D render, diagram or screenshot
+Nothing else is a fault: any sport, match action, crowds, stadiums, buildings, machines, workers and street scenes are fine.
+Answer FAULT or FINE first, then at most ten words why.`;
     const answer = await fetch(`${OLLAMA_URL}/api/generate`, {
       method: "POST",
-      body: JSON.stringify({ model: PICTURE_MODEL, prompt, images: [image], stream: false, think: false, options: { temperature: 0 } }),
+      body: JSON.stringify({ model: POOL_LOOK_MODEL, prompt, images: [image], stream: false, think: false, options: { temperature: 0 } }),
       signal: AbortSignal.timeout(POOL_LOOK_TIMEOUT_MS),
     });
     if (!answer.ok) return null;
     const text = (((await answer.json()) as { response?: string }).response ?? "").trim().toUpperCase();
-    return /^\W*YES/.test(text) ? true : /^\W*NO/.test(text) ? false : null;
+    return /^\W*FINE/.test(text) ? true : /^\W*FAULT/.test(text) ? false : null;
   } catch {
     return null;
   }
