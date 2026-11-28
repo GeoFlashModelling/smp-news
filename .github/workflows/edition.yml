@@ -138,6 +138,8 @@ jobs:
 
   pictures:
     needs: stories
+    # Said outright: without it a skipped `gate` (every run but the backup timer's) skips this job too.
+    if: ${{ !cancelled() && needs.stories.result == 'success' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
