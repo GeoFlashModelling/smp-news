@@ -46,10 +46,15 @@ export interface StoryWriteup {
 
 /** Bump when the court and crime rules tighten, so every careful write-up is rewritten under the new rules. */
 const LEGAL_RULES = 2;
-/** Summaries sized to the material, up to three paragraphs (8 Nov 2026). */
-const FORMAT = 2;
-/** Bump when the support checks are relaxed or fixed, so stories that failed the old ones are tried again (10 Nov 2026: brief stories need one sentence; headline openers, country aliases, one dropped sentence in three; Title Case headlines not read as names). */
-const CHECKS = 4;
+/**
+ * 2: summaries sized to the material, up to three paragraphs (8 Nov 2026). 3: the summary is the whole write-up, plus
+ * real disagreements only (28 Nov 2026); a 3 is needed to show its differences list. Only write-ups older than
+ * REWRITE_FORMAT are rewritten, so the change doesn't spend a day's allowance rewriting the site.
+ */
+export const FORMAT = 3;
+const REWRITE_FORMAT = 2;
+/** Bump when the support checks are relaxed or fixed, so stories that failed the old ones are tried again (10 Nov 2026: brief stories need one sentence; headline openers, country aliases, one dropped sentence in three; Title Case headlines not read as names. 28 Nov 2026: no quotes; names run into numbers, initials and NZ/America; half the sentences may be dropped). */
+const CHECKS = 5;
 /** Court and crime stories may name people the outlets name (11 Nov 2026); older write-ups that could are rewritten once. */
 const NAMING = 1;
 
@@ -191,7 +196,7 @@ function needsWriting(prev: StoryWriteup | undefined, story: Story, blocks: Sour
   // Written from one outlet and now covered by more: rewrite once as a comparison.
   if (prev.owners.length < MIN_SOURCES && blocks.length >= MIN_SOURCES) return true;
   // Written in the old short format when the reports support a fuller account: rewrite once, longer.
-  if ((prev.format ?? 1) < FORMAT && prev.summary.summary.length < summarySentences(blocks, mode) - 1) return true;
+  if ((prev.format ?? 1) < REWRITE_FORMAT && prev.summary.summary.length < summarySentences(blocks, mode) - 1) return true;
   if ((prev.naming ?? 0) < NAMING) {
     const named = [...namedByOutlets(blocks, mode).keys()];
     if (named.length && !named.some((s) => prev.summary!.headline.toLowerCase().includes(s))) return true;

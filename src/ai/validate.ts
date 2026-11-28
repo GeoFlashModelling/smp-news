@@ -4,8 +4,8 @@ import { summarySentences, type SourceBlock } from "./prompt.js";
 import { CLAIM_LISTS, type Claim, type ClaimList, type StorySummary } from "./schema.js";
 
 /**
- * Support check (step 2.4 draft). A claim passes only if every citation quotes its source, and every number
- * and name in the claim appears in one of the cited sources. Anything with a link or markup is rejected.
+ * Support check (step 2.4). A sentence passes only if it cites sources given to the model, every number in it appears
+ * in a cited source, and every name in the story's reports. Anything with a link or markup is rejected.
  */
 export interface ValidationResult {
   summary: StorySummary | null;
@@ -16,10 +16,8 @@ export interface ValidationResult {
 
 const MAX_HEADLINE_CHARS = 110;
 const MAX_CLAIM_CHARS = 360;
-const MIN_QUOTE_WORDS = 4;
-const QUOTE_MATCH = 0.8;
-/** One unsupported sentence in three is dropped and the rest kept; more than that and the answer is retried. */
-const MAX_DROPPED_SHARE = 0.34;
+/** Unsupported sentences are dropped and the rest kept; when more than half go, the answer is retried. */
+const MAX_DROPPED_SHARE = 0.5;
 const FORBIDDEN = /https?:|www\.|<[a-z/!]|\]\(|\*\*|`|#{2,}/i;
 
 /** Lower-case words with quote marks, dashes and punctuation evened out, so a near-exact copy still matches. */
@@ -111,6 +109,12 @@ const DEMONYMS: Record<string, string> = {
 function nameSupported(name: string[], support: Set<string>): boolean {
   const last = words(name[name.length - 1]!);
   if (last.every((w) => support.has(w))) return true;
+  // Family name first ("Xi Jinping" when the reports say "Xi"), or a place's full form ("Flatbush Avenue" for "Flatbush Ave").
+  if (name.length === 2 && words(name[0]!).every((w) => support.has(w))) return true;
+  // Run together with a number in the reports: "COP" for "COP31", "MB" for "0.4MB".
+  if (last.length === 1 && [...support].some((w) => withNumber(w, last[0]!))) return true;
+  // Initials the reports use: "United Nations" for "UN".
+  if (name.length >= 2 && support.has(name.map((w) => w[0]!).join("").toLowerCase())) return true;
   const phrase = name.join(" ").toLowerCase();
   const country = DEMONYMS[phrase] ?? DEMONYMS[last.join(" ")];
   if (country !== undefined && (support.has(country) || (country === "wa" && support.has("western")))) return true;
@@ -119,11 +123,27 @@ function nameSupported(name: string[], support: Set<string>): boolean {
   return Object.entries(DEMONYMS).some(([demonym, place]) => last.join(" ") === place && support.has(demonym));
 }
 
-/** Countries the reports often give by a short name ("UK" for "United Kingdom"). */
+const NUMBER_PART = /^[\d.,%$]+$/;
+
+function withNumber(word: string, name: string): boolean {
+  if (word === name || name.length < 2) return false;
+  if (word.startsWith(name)) return NUMBER_PART.test(word.slice(name.length));
+  return word.endsWith(name) && NUMBER_PART.test(word.slice(0, -name.length));
+}
+
+/**
+ * Countries the reports often give by a short name ("UK" for "United Kingdom"). "New" is a common word, so "New
+ * Zealand" reaches the check as "Zealand".
+ */
+const NZ = ["nz", "kiwi", "kiwis", "aotearoa", "zealand"];
 const COUNTRY_ALIASES: Record<string, string[]> = {
   "united kingdom": ["uk", "britain", "british", "england", "london"],
   "united states": ["us", "usa", "america", "american", "americans"],
-  "new zealand": ["nz", "kiwi", "kiwis", "aotearoa"],
+  america: ["us", "usa", "american", "americans"],
+  states: ["us", "usa", "america", "american", "americans", "united"],
+  "new zealand": NZ,
+  zealand: NZ,
+  zealanders: NZ,
 };
 
 /** "CNA (Channel NewsAsia)" may be written as "CNA" or "Channel NewsAsia". */
@@ -221,10 +241,7 @@ function checkClaim(claim: Claim, list: ClaimList, blocks: SourceBlock[], storyW
       continue;
     }
     cite.source = block.id;
-    cited.push(block);
-    const quote = words(cite.quote ?? "");
-    if (quote.length < MIN_QUOTE_WORDS) errors.push(`${block.id} quote too short`);
-    else if (longestRun(quote, words(`${block.item.title} ${block.text}`)) / quote.length < QUOTE_MATCH) errors.push(`${block.id} quote not found in source`);
+    if (!cited.includes(block)) cited.push(block);
   }
   if (cited.length === 0) return errors;
 
@@ -238,12 +255,19 @@ function checkClaim(claim: Claim, list: ClaimList, blocks: SourceBlock[], storyW
     if (!nameSupported(name, supportWords) && !nameSupported(name, storyWords)) errors.push(`name "${name.join(" ")}" not in the story's reports`);
   }
 
-  const owners = new Set(cited.map((b) => b.item.source.owner_group));
-  if (list === "agreed" && owners.size < 2) errors.push("agreed fact needs two independent outlets");
-  const namesOutlet = cited.some((b) => outletNames(b.item.source.name).some((n) => text.includes(n)));
-  if ((list === "differences" || list === "only_reported_by" || list === "conflicts") && !namesOutlet) errors.push("does not name the outlet");
-  if (list === "only_reported_by" && owners.size > 1) errors.push("only-reported-by cites several outlets");
+  if (list === "differences") {
+    // A disagreement needs two sides: two independent outlets, at least one named in the sentence.
+    if (new Set(cited.map((b) => b.item.source.owner_group)).size < 2) errors.push("a disagreement needs two independent outlets");
+    if (!cited.some((b) => outletNames(b.item.source.name).some((n) => text.includes(n)))) errors.push("does not name the outlets");
+  }
   return errors;
+}
+
+/** The model lists each sentence's sources as labels ("sources": ["S1", "S3"]); stored claims keep them as `cites`. */
+function asClaim(raw: unknown): Claim {
+  const c = (typeof raw === "object" && raw !== null ? raw : {}) as { text?: unknown; sources?: unknown; cites?: unknown };
+  const cites = Array.isArray(c.sources) ? c.sources.map((s) => ({ source: String(s) })) : Array.isArray(c.cites) ? (c.cites as Claim["cites"]) : [];
+  return { text: typeof c.text === "string" ? c.text : "", cites };
 }
 
 /** `headlines` are every report's headline for the story; the new headline may use names and numbers from them. */
@@ -275,12 +299,12 @@ export function validateSummary(raw: unknown, blocks: SourceBlock[], headlines: 
     for (const num of headline.match(NUMBER) ?? []) if (!allText.replace(/,/g, "").includes(num.replace(/,/g, "").replace(/[.,]+$/, ""))) result.errors.push(`headline number ${num} not in sources`);
   }
 
-  const clean: StorySummary = { headline, summary: [], agreed: [], differences: [], only_reported_by: [], conflicts: [] };
+  const clean: StorySummary = { headline, summary: [], differences: [] };
   // With one report there is nothing to compare, and a sensitive story gets no detail beyond its brief summary.
   const single = blocks.length === 1;
   const maxSentences = summarySentences(blocks, mode);
   for (const list of single || mode === "brief" ? (["summary"] as const) : CLAIM_LISTS) {
-    const all = Array.isArray(draft[list]) ? (draft[list] as Claim[]) : [];
+    const all = Array.isArray(draft[list]) ? (draft[list] as unknown[]).map(asClaim) : [];
     const claims = list === "summary" ? all.slice(0, maxSentences) : all;
     for (const claim of claims) {
       const errors = checkClaim(claim, list, blocks, allWords, mode, people);

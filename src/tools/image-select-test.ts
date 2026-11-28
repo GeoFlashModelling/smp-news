@@ -468,7 +468,7 @@ await check("the place where it happened comes before the country named as the a
 
 await check("a story the writer calls mixed is split apart from the next edition", () => {
   const claim = (text: string) => ({ text, cites: [] });
-  const summary = (headline: string, first = "") => ({ headline, summary: first ? [claim(first)] : [], agreed: [], differences: [], only_reported_by: [], conflicts: [] });
+  const summary = (headline: string, first = "") => ({ headline, summary: first ? [claim(first)] : [], differences: [] });
   assert.ok(saysMixed(summary("Reports cover unrelated events in politics and sport")));
   assert.ok(saysMixed(summary("Takeaways", "The reports describe two separate events.")));
   assert.ok(!saysMixed(summary("Separatists clash with police in Spain")));
@@ -487,7 +487,7 @@ await check("a story the writer calls mixed is split apart from the next edition
 });
 
 await check("a round-up of several incidents is not a mix, and one syndicated headline is never kept apart", () => {
-  const summary = (headline: string) => ({ headline, summary: [], agreed: [], differences: [], only_reported_by: [], conflicts: [] });
+  const summary = (headline: string) => ({ headline, summary: [], differences: [] });
   const roundUp = ["One dead, two injured in separate stabbings in Melbourne", "Police investigate three Melbourne stabbings, one fatal"];
   assert.ok(!saysMixed(summary("Police investigate separate stabbings in Melbourne"), roundUp));
   assert.ok(saysMixed(summary("Police investigate separate stabbings in Melbourne"), ["Man stabbed in Melbourne CBD", "Teen stabbed in Bradford"]));
@@ -569,7 +569,7 @@ await check("a logo, banner or warning graphic is not a photo", () => {
 
 await check("a summary is not shown once its reports have left the story", () => {
   const prev = {
-    summary: { headline: "Cricketers speak out regarding the sandpaper incident", summary: [], agreed: [], differences: [], only_reported_by: [], conflicts: [] },
+    summary: { headline: "Cricketers speak out regarding the sandpaper incident", summary: [], differences: [] },
     sources: { S1: { name: "ABC News", url: "https://abc.example/sandpaper" } },
     owners: ["abc"],
     model: "m",

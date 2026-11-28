@@ -1,7 +1,8 @@
-/** What the model must return for one story (full-comparison format, step 2.2). */
+/** What the model must return for one story (owner, 28 Nov 2026: about three paragraphs, plus real disagreements). */
 export interface Citation {
   source: string;
-  quote: string;
+  /** Summaries written before 28 Nov 2026 carry a quoted extract; it is no longer asked for or shown. */
+  quote?: string;
 }
 
 export interface Claim {
@@ -12,34 +13,20 @@ export interface Claim {
 export interface StorySummary {
   headline: string;
   summary: Claim[];
-  agreed: Claim[];
   differences: Claim[];
-  only_reported_by: Claim[];
-  conflicts: Claim[];
 }
 
-export const CLAIM_LISTS = ["summary", "agreed", "differences", "only_reported_by", "conflicts"] as const;
+export const CLAIM_LISTS = ["summary", "differences"] as const;
 export type ClaimList = (typeof CLAIM_LISTS)[number];
 
 const claimSchema = {
   type: "object",
   properties: {
     text: { type: "string" },
-    cites: {
-      type: "array",
-      minItems: 1,
-      maxItems: 4,
-      items: {
-        type: "object",
-        properties: { source: { type: "string" }, quote: { type: "string" } },
-        required: ["source", "quote"],
-      },
-    },
+    sources: { type: "array", minItems: 1, maxItems: 4, items: { type: "string" } },
   },
-  required: ["text", "cites"],
+  required: ["text", "sources"],
 } as const;
-
-const claims = (min: number, max: number) => ({ type: "array", minItems: min, maxItems: max, items: claimSchema });
 
 /** JSON schema passed to the model as its required output format. */
 export const SUMMARY_JSON_SCHEMA = {
@@ -48,10 +35,7 @@ export const SUMMARY_JSON_SCHEMA = {
     headline: { type: "string" },
     // No maxItems: Gemini rejects the whole schema above about 6 here. validate.ts trims to summarySentences() instead.
     summary: { type: "array", minItems: 1, items: claimSchema },
-    agreed: claims(0, 5),
-    differences: claims(0, 4),
-    only_reported_by: claims(0, 4),
-    conflicts: claims(0, 3),
+    differences: { type: "array", minItems: 0, maxItems: 2, items: claimSchema },
   },
-  required: ["headline", ...CLAIM_LISTS],
+  required: ["headline", "summary", "differences"],
 } as const;

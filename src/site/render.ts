@@ -1,6 +1,6 @@
 import { legalMode, SUICIDE } from "../ai/legal-risk.js";
 import type { Claim, ClaimList } from "../ai/schema.js";
-import { summarisable, type StoryWriteup } from "../ai/summarise.js";
+import { FORMAT, summarisable, type StoryWriteup } from "../ai/summarise.js";
 import { isLocal, LOCAL_SECTIONS, reliabilityNote, type Section, type Source } from "../config/sources.js";
 import type { Photo } from "../images/wikimedia.js";
 import type { Fact, Facts } from "../lib/facts.js";
@@ -235,11 +235,9 @@ function sourceRow(item: Item): string {
   return `<li><p class="outlet">${esc(s.name)} ${tags.map((t) => `<span class="tag">${esc(t!)}</span>`).join("")}</p><a href="${esc(item.url)}" rel="noopener">${esc(item.title)}</a><p class="meta">${timeTag(item.published)}${note ? " · " : ""}${note}</p></li>`;
 }
 
+/** Write-ups before FORMAT 3 (28 Nov 2026) hold agreed, one-outlet, framing and conflict lists; none are shown. */
 const CLAIM_HEADINGS: Record<Exclude<ClaimList, "summary">, string> = {
-  agreed: "What all sides report",
-  differences: "How the coverage differs",
-  only_reported_by: "Only reported by one outlet",
-  conflicts: "Conflicting details",
+  differences: "Where the outlets differ",
 };
 
 /** Each claim ends with links to the reports it came from. */
@@ -276,7 +274,7 @@ function writeupBlock(story: Story, root: string): string {
     return `<div class="callout">${why} Grouping is automatic and can make mistakes: <a href="${root}about/#corrections">tell us</a> if a report doesn't belong here.</div>`;
   }
   const lists = (Object.keys(CLAIM_HEADINGS) as (keyof typeof CLAIM_HEADINGS)[])
-    .filter((l) => s[l].length > 0)
+    .filter((l) => (w.format ?? 1) >= FORMAT && (s[l] ?? []).length > 0)
     .map((l) => `<h2>${CLAIM_HEADINGS[l]}</h2><ul class="claims">${s[l].map((c) => `<li>${claimText(c, w)}</li>`).join("")}</ul>`)
     .join("");
   const mode = legalMode(story.items);
@@ -368,7 +366,7 @@ export function renderAbout(sources: Source[], updated: Date): string {
 ${
     SUMMARIES_ON
       ? `<h2>Summaries</h2>
-<p>Story summaries, and the plain headline above them, are written by an AI model (Google Gemini) from the linked outlets' headlines and short descriptions. For the few outlets whose licence or terms allow it (such as The Conversation and government media releases), it also reads the full free article, checked against the outlet's robots.txt; that text is used only to write the summary and is never stored or republished. It is told to use only what those reports say, in its own words, and to attribute disputed claims. Every sentence lists the outlets it came from. Before anything is published, our software checks each sentence: the cited outlets must contain the quoted words, every name and number must appear in their reports, and no sentence may copy an outlet's wording. Sentences that fail are dropped; if too many fail, the story shows headlines only. A summary is as long as the reports allow, up to three paragraphs, and is rewritten when several new outlets join a story. Court and crime stories are written with extra care: nobody involved is named, every allegation is attributed to the police, the court or the outlet reporting it, and nobody is described as guilty unless convicted. Stories involving sexual offences, young people, suicide or suppression orders get a brief factual summary only, without names, relationships, places or other details that could identify anyone. Mistakes are still possible: please <a href="#corrections">tell us</a>.</p>
+<p>Story summaries, and the plain headline above them, are written by an AI model (Google Gemini) from the linked outlets' headlines and short descriptions. For the few outlets whose licence or terms allow it (such as The Conversation and government media releases), it also reads the full free article, checked against the outlet's robots.txt; that text is used only to write the summary and is never stored or republished. It is told to use only what those reports say, in its own words, and to attribute disputed claims. Every sentence lists the outlets it came from. Where outlets genuinely disagree, for example on a figure or on what happened, the story page says which outlets differ and how. Before anything is published, our software checks each sentence: every number must appear in the outlets it cites, every name must appear in the story's reports, and no sentence may copy an outlet's wording. Sentences that fail are dropped; if too many fail, the story shows headlines only. A summary is as long as the reports allow, up to three paragraphs, and is rewritten when several new outlets join a story. Court and crime stories are written with extra care: nobody involved is named, every allegation is attributed to the police, the court or the outlet reporting it, and nobody is described as guilty unless convicted. Stories involving sexual offences, young people, suicide or suppression orders get a brief factual summary only, without names, relationships, places or other details that could identify anyone. Mistakes are still possible: please <a href="#corrections">tell us</a>.</p>
 <h2>Preview edition</h2>
 <p>This is an early preview. Stories are grouped automatically and can include a report that doesn't belong.</p>`
       : `<h2>Preview edition</h2>

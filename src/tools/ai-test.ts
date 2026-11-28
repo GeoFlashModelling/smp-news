@@ -64,10 +64,7 @@ function renderClaims(summary: StorySummary, blocks: SourceBlock[]): string {
   const name = new Map(blocks.map((b) => [b.id, b.item.source.name]));
   const labels: Record<(typeof CLAIM_LISTS)[number], string> = {
     summary: "Summary",
-    agreed: "What all sides report",
-    differences: "How the coverage differs",
-    only_reported_by: "Only reported by one outlet",
-    conflicts: "Conflicting details",
+    differences: "Where the outlets differ",
   };
   return CLAIM_LISTS.filter((l) => summary[l].length > 0)
     .map((l) => `**${labels[l]}**\n\n${summary[l].map((c) => `- ${c.text} _(${[...new Set(c.cites.map((x) => name.get(x.source) ?? x.source))].join(", ")})_`).join("\n")}`)
