@@ -79,7 +79,7 @@ const TOPICS: Topic[] = [
   { subject: "Olympic Games", words: /\b(Olympics?|Olympians?|Paralympics?|Paralympians?|Commonwealth Games)\b/i, categories: ["Olympic stadiums"], looks: "a photo of a sports stadium" },
   { subject: "Elections", words: /\b(elections?|by-elections?|polling (booths?|places?|day|stations?)|ballots?|voters?|how-to-vote|democracy sausages?|campaign trail)\b/i, categories: ["Polling stations in Australia", "Voting in Australia", "Democracy sausages", "Australian federal election, 2022"], looks: "a photo of a ballot box or a polling place" },
   { subject: "Artificial intelligence", words: /\b(AI|A\.I\.|[Aa]rtificial [Ii]ntelligence|[Cc]hatbots?|ChatGPT|OpenAI|Anthropic|[Mm]achine learning|Nvidia|[Ss]emiconductors?|[Cc]hipmakers?|[Dd]ata cent(re|er)s?)\b/, categories: ["Data centers", "Server rooms", "Supercomputers", "Integrated circuits"], looks: "a photo of computer servers, a data centre or computer chips", modern: true },
-  { subject: "Technology", words: /\b(tech|technology|software|smartphones?|iPhone|Apple|Google|Microsoft|Meta|cyber ?(attack|security)|hackers?|hacked|data breach(es)?)\b/i, categories: ["Laptops", "Smartphones", "Computer programming"], looks: "a photo of a laptop, a smartphone or a computer", modern: true },
+  { subject: "Technology", words: /\b(tech|technology|software|smartphones?|iPhone|Apple|Google|Microsoft|Meta|cyber ?(attack|security)|hackers?|hacked|data breach(es)?)\b/i, categories: ["Laptops", "Smartphones", "Tablet computers", "Computer keyboards", "Smartwatches", "Computer programming"], looks: "a photo of a laptop, a smartphone, a tablet or a computer keyboard", modern: true },
   { subject: "Video games", words: /\b(video games?|gaming|gamers?|PlayStation|Xbox|Nintendo|Grand Theft Auto|GTA)\b/i, categories: ["PlayStation 5", "Nintendo Switch 2", "DualSense", "Gamescom 2025", "People playing video games", "Nintendo Switch OLED Model", "Xbox Series X", "Xbox Series S", "PlayStation 5 Pro", "Nintendo Switch Lite", "Nintendo Switch Pro Controller", "Gaming laptops", "Gamescom 2023"], looks: "a photo of a video game console, controller or people playing video games", modern: true, products: true, avoid: ["a close-up of a computer chip"] },
   { subject: "Space", words: /\b(NASA|SpaceX|rockets?|astronauts?|space station|ISS|satellites?|spacecraft|space (agency|industry|program|mission|flight|launch|podcast)|in space|outer space)\b/i, categories: ["Rocket launches"], looks: "a photo of a rocket launch" },
   { subject: "Astronomy", words: /\b(astronom(y|ers?|ical)|telescopes?|planets?|galax(y|ies)|black holes?|comets?|asteroids?|supernovae?|observator(y|ies)|neutron stars?|star system|solar system|moons?|lunar|(?<!Bruno )Mars|Martian|eclipses?|meteors?|meteorites?)\b/i, categories: ["Observatories in Australia", "Telescopes"], looks: "a photo of an observatory or a telescope", building: true },
@@ -117,7 +117,7 @@ const TOPICS: Topic[] = [
   { subject: "Roads", words: /\b(roads?|traffic|highways?|motorways?|freeways?|motorists?|tolls?|speed cameras?|boat ramp|seat ?belts?|speeding|drink[- ]driv(ing|ers?)|drug[- ]driv(ing|ers?)|demerit points?|road safety|road toll)\b/i, categories: ["Roads in Australia"], looks: "a photo of a road" },
   { subject: "Cars", words: /\b(EVs?|electric vehicles?|car ?makers?|Tesla|Toyota|BYD|Hyundai|Honda|Ford|Mazda|Kia|carmaker|new car|car review|SUV|ute|(car|vehicle|airbag) recalls?|recalls? [\d,]+ (cars|vehicles|utes|SUVs))\b/i, categories: ["Automobiles in Australia"], looks: "a photo of a car" },
   { subject: "Defence", words: /\b(defen[cs]e force|ADF|military|army|navy|air force|troops|soldiers|submarines?|AUKUS|warships?|frigates?)\b/i, categories: ["Ships of the Royal Australian Navy"], looks: "a photo of a navy ship" },
-  { subject: "Film", words: /\b(films?|movies?|cinemas?|box office|Oscars?|Hollywood|actors?|actress)\b/i, categories: ["Cinemas in Australia", "Cinemas in Sydney", "Cinemas in Melbourne"], looks: "a photo of a cinema", building: true },
+  { subject: "Film", words: /\b(films?|movies?|cinemas?|box office|Oscars?|Hollywood|actors?|actress)\b/i, categories: ["Cinemas in Australia", "Cinemas in Sydney", "Cinemas in Melbourne", "Cinemas in Brisbane", "Cinemas in Perth", "Cinema auditoriums", "Movie projectors"], looks: "a photo of a cinema or a film projector", building: true },
   { subject: "Performing arts", words: /\b(ballet|ballerinas?|dancers?|dance (company|troupe|show)|line dancing|theatre|theater|opera|musicals?|orchestras?|symphony|stage show|Broadway|West End)\b/i, categories: ["Ballet performances", "Theatres in Sydney"], looks: "a photo of a stage performance or a theatre", building: true },
   { subject: "Music", words: /\b(music|concerts?|albums?|singers?|bands?|rappers?|festival|Grammys?|ARIA)\b/i, categories: ["Concerts"], looks: "a photo of a concert stage" },
   { subject: "Television", words: /\b(TV|television|streaming|Netflix|Foxtel|Binge|reality show|sitcom|episodes?|showrunner|renewed for (a )?(second|third|fourth|fifth|new) season)\b/i, categories: ["Television cameras"], looks: "a photo of a television camera" },
@@ -264,7 +264,7 @@ const parliamentPool = (p: { subject: string; categories: string[] }): Pool => (
  */
 const SECTION_TOPICS: Partial<Record<string, string[]>> = { mining: ["Mining", "Oil and gas"], gaming: ["Video games"] };
 /** A section's photos when nothing else in the story leads anywhere; Politics uses its state's parliament or Canberra. */
-const SECTION_LAST: Partial<Record<string, string>> = { tech: "Technology", "science-tech": "Science", entertainment: "Film" };
+const SECTION_LAST: Partial<Record<string, string[]>> = { tech: ["Technology", "Artificial intelligence"], "science-tech": ["Science"], entertainment: ["Film"] };
 
 /** Every topic, parliament, court and home pool: built once into `POOL_FILE` by `npm run build-pools`. */
 export function fixedPools(): Pool[] {
@@ -361,9 +361,7 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
   for (const country of countries) if (country && ABROAD[country]) pools.push(abroadPool(ABROAD[country]!));
   // Last of all, the section's own photos: "Scathing report slams toothless sanctions watchdog" names no topic or place.
   if (!crime) {
-    const last = SECTION_LAST[story.section];
-    const topic = last && TOPICS.find((t) => t.subject === last);
-    if (topic) pools.push(topicPool(topic));
+    for (const last of SECTION_LAST[story.section] ?? []) pools.push(topicPool(TOPICS.find((t) => t.subject === last)!));
     // Only a story that names Australia, a state or Canberra's politics: the section also holds magazines' essays
     // ("Tom Eliot's Schooldays") and other countries' politics. Never a premier's story that doesn't say which state.
     const australian = named.has("Australia") || region !== null || lines.some((l) => FEDERAL.test(l) || australianPolitics(l));

@@ -284,7 +284,7 @@ await check("a story with nothing else to show falls back on its section's photo
   assert.deepEqual(pools(story(["Scathing report slams toothless sanctions watchdog", "Strongly worded letters, little action: Report finds Australia's sanctions office is toothless"], "politics")), ["Parliament House, Canberra"]);
   assert.deepEqual(pools(story(["Tom Eliot's Schooldays"], "politics")), []);
   assert.deepEqual(pools(story(["Marine Le Pen feels under threat in France"], "politics")), ["Paris"]);
-  assert.deepEqual(pools(story(["X finally gets parental controls after 20 years"], "tech")), ["Technology"]);
+  assert.deepEqual(pools(story(["X finally gets parental controls after 20 years"], "tech")), ["Technology", "Artificial intelligence"]);
   assert.deepEqual(pools(story(["Avengers: Doomsday has brought with it more 'Marvel homework' than ever"], "entertainment")), ["Film"]);
   assert.ok(!pools(story(["Costa Rica denies entry to UN human rights expert Francesca Albanese"], "politics")).some((p) => p.startsWith("Parliament")));
   assert.deepEqual(ladderPools(story(["Man charged after watchdog raid"], "politics"), [], true).map((p) => p.subject), ["Justice"]);
