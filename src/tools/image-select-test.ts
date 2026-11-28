@@ -6,7 +6,7 @@ import { mergePictureWork } from "../images/merge.js";
 import { parseFeed } from "../lib/feed-parse.js";
 import type { Story } from "../lib/stories.js";
 import { fileKey as deskFileKey, mergeFlags, storiesFromHtml, takeFlags } from "../../scheduler/flags.js";
-import { blocked, canStore, emptyLibrary, fileKey, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
+import { blocked, canStore, emptyLibrary, fileKey, freeStandIns, heldBlocked, loadLibrary, settle, subjectKey, type PhotoLibrary } from "../images/library.js";
 import { storyForModel } from "../images/ollama.js";
 import { deathRoute, gatherCandidates, heldGrew, medicalOrder, namedEnough, policeOutgrown, realPhoto, safeSearches, stillAbout } from "../images/select.js";
 import { isParty, namesIn, storyEntities } from "../images/wikidata.js";
@@ -683,6 +683,21 @@ await check("a 400 px file is shown at most once and is not stored", async () =>
   assert.equal(lib.holding.s?.photo.src, small.src);
   assert.equal(heldBlocked(lib, "Kerch Bridge", small, new Set()), false);
   assert.equal(blocked(lib, "Kerch Bridge", small, new Set()), true);
+});
+
+await check("a held pool photo is never marked shown once nor proven, and old marks on pool files are freed", () => {
+  const pooled = photo({ src: "https://example/Craters_of_the_Moon.jpg", subject: "United States", title: "Craters of the Moon", originalWidth: 600, originalHeight: 400, taken: 2004, standIn: true, related: true });
+  const lib = emptyLibrary();
+  lib.holding.s = { subject: "United States", photo: pooled, at: NOW.toISOString() };
+  settle(lib, [], new Set(["s"]), NOW, () => false);
+  assert.equal(lib.once[subjectKey("United States")], undefined);
+  assert.equal(lib.proven[subjectKey("United States")], undefined);
+  assert.equal(blocked(lib, "United States", pooled, new Set()), false);
+  lib.once[subjectKey("United States")] = [fileKey(pooled.src), "event.jpg"];
+  lib.proven.perth = { ...pooled, subject: "Perth" };
+  assert.equal(freeStandIns(lib, new Set([fileKey(pooled.src)])), 2);
+  assert.deepEqual(lib.once[subjectKey("United States")], ["event.jpg"]);
+  assert.equal(lib.proven.perth, undefined);
 });
 
 await check("a 2006 place file is not stored", () => {

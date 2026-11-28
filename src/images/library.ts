@@ -192,11 +192,35 @@ export function settle(lib: PhotoLibrary, flags: PhotoFlag[], live: Set<string>,
       delete lib.holding[id];
       continue;
     }
+    // A pool photo, police vehicle or logo is shared by turns and vetted when its list is built; it is never a
+    // subject's own picture. Until 28 Nov 2026 old or small ones were marked shown once: 576 of 3,727 saved pool
+    // photos (27 of 29 United States, 21 of 60 WA mining) could never be given to another story.
+    if (held.photo.standIn) continue;
     const person = held.photo.person === true || personSubject(held.subject);
     // Owner: a smaller or older file may be shown for that story. It stays on its story, never on another.
     if (!canStore(held.photo, person, now)) markOnce(lib, held.subject, held.photo.src);
     else lib.proven[subjectKey(held.subject)] = held.photo;
   }
+}
+
+/**
+ * Undoes what `settle` did to stand-ins before 28 Nov 2026: shown-once marks on the given files (the saved pools')
+ * and stand-ins proven as a subject's own picture. Returns how many marks went.
+ */
+export function freeStandIns(lib: PhotoLibrary, poolFiles: Set<string>): number {
+  let freed = 0;
+  for (const [key, files] of Object.entries(lib.once)) {
+    const kept = files.filter((file) => !poolFiles.has(file));
+    freed += files.length - kept.length;
+    if (!kept.length) delete lib.once[key];
+    else if (kept.length < files.length) lib.once[key] = kept;
+  }
+  for (const [key, photo] of Object.entries(lib.proven)) {
+    if (!photo.standIn) continue;
+    delete lib.proven[key];
+    freed++;
+  }
+  return freed;
 }
 
 /** A story's own held photo may stay when it was shown once: only another story is kept from it. */

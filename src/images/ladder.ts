@@ -5,6 +5,7 @@ import type { Story } from "../lib/stories.js";
 import type { ImageCache } from "./cache.js";
 import { photoScores } from "./clip.js";
 import { violentDeath } from "./death.js";
+import { fileKey } from "./library.js";
 import { medicalTrial, policeOf } from "./standin.js";
 import { isBroad, type Entity } from "./wikidata.js";
 import { findFiles, notAPhotoFile, type Photo } from "./wikimedia.js";
@@ -487,11 +488,16 @@ function savedPools(): Promise<Record<string, Photo[]>> {
   return saved;
 }
 
-/** A pool's photos, and whether CLIP has checked them already (true for the saved pools). */
-export async function poolChoices(pool: Pool, cache: ImageCache): Promise<{ photos: Photo[]; checked: boolean }> {
+/** Every file in the saved pools (`fileKey`). */
+export async function savedPoolFiles(): Promise<Set<string>> {
+  return new Set(Object.values(await savedPools()).flatMap((photos) => photos.map((p) => fileKey(p.src))));
+}
+
+/** A pool's photos, and whether CLIP has checked them already (true for the saved pools); `savedOnly` lists nothing live. */
+export async function poolChoices(pool: Pool, cache: ImageCache, savedOnly = false): Promise<{ photos: Photo[]; checked: boolean }> {
   const fixed = (await savedPools())[poolKey(pool)];
   if (fixed) return { photos: fixed.filter((p) => !unfitTitle(p.title ?? "", pool)).map((p) => ({ ...p, subject: pool.subject })), checked: true };
-  return { photos: await poolPhotos(pool, cache), checked: false };
+  return { photos: savedOnly ? [] : await poolPhotos(pool, cache), checked: false };
 }
 
 /**

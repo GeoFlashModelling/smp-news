@@ -10,6 +10,7 @@ import { shotElsewhere } from "./place.js";
 import {
   blocked,
   canStore,
+  freeStandIns,
   heldBlocked,
   fileKey,
   isOnce,
@@ -26,7 +27,7 @@ import {
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { clipStats, photoScores } from "./clip.js";
 import { isCrimeStory, isPoliceStandIn, looksLikePolice, oldPoliceStandIn, policeOf, policePhotos, storyOrder } from "./standin.js";
-import { ladderPools, poolChoices, showsPool, stillInPool } from "./ladder.js";
+import { ladderPools, poolChoices, savedPoolFiles, showsPool, stillInPool } from "./ladder.js";
 import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
 
@@ -221,10 +222,13 @@ export async function selectPhotos(
   const trace: PictureTrace = { why: {}, lost: {}, ...(options.detail ? { seen: {} } : {}) };
   const lose = (reason: string) => (trace.lost[reason] = (trace.lost[reason] ?? 0) + 1);
   const dropped: string[] = [];
+  let repaired = 0;
   let owned: Story[] = [];
   try {
     const live = new Set(shown.map((story) => story.id));
     settle(lib, await readFlags(flagsFile), live, now, isPersonName);
+    const freed = freeStandIns(lib, await savedPoolFiles());
+    if (freed) console.log(`Freed ${freed} saved-pool photos marked shown once, or stand-ins kept as a subject's own photo.`);
     const ordered = [...new Map([...(options.onFront ?? []), ...shown].filter((s) => live.has(s.id)).map((s) => [s.id, s])).values()];
     owned = options.shard ? ordered.filter((_, i) => i % shards === options.shard!.index) : ordered;
     if (minutes > 0) await prefetchEntities(owned, cache);
@@ -263,10 +267,14 @@ export async function selectPhotos(
         }
         return null;
       };
-      /** A related photo (`ladder.ts`): its topic, else its place, from the first pool with a free file that shows it. */
-      const related = async (story: Story, crime: boolean): Promise<Photo | null> => {
+      /**
+       * A related photo (`ladder.ts`): its topic, else its place, from the first pool with a free file that shows it.
+       * `savedOnly`: only the saved pools, whose photos were checked when they were built (no CLIP or search needed).
+       */
+      const related = async (story: Story, crime: boolean, savedOnly = false): Promise<Photo | null> => {
         for (const pool of ladderPools(story, await storyEntities(story, cache), crime)) {
-          const { photos, checked } = await poolChoices(pool, cache);
+          const { photos, checked } = await poolChoices(pool, cache, savedOnly);
+          if (savedOnly && !checked) continue;
           let checks = 0;
           for (const photo of ownShareFirst(storyOrder(story.id, photos, (p) => p.src), (p) => p.src, options.shard)) {
             if (blocked(lib, pool.subject, photo, used)) continue;
@@ -331,9 +339,19 @@ export async function selectPhotos(
         }
       }
 
-      // The publishing run (no picture time) keeps what the picture machines chose and looks up nothing new.
+      // The publishing run (no picture time) keeps what the picture machines chose and searches nothing new. A story
+      // whose held photo it dropped (most often a file two machines gave to two stories) takes a free photo from a
+      // saved pool, after every story has kept its own, rather than the section artwork.
       if (minutes <= 0) {
         why("none: no picture time in this run");
+        if (held && deathRoute(story) !== "quiet") standIns.set(story.id, async () => {
+          const vague = await related(story, isCrimeStory(story, legal), true);
+          if (!vague || !take(vague)) return;
+          why(`related: "${vague.subject}" (in place of a dropped photo)`);
+          counts.related++;
+          repaired++;
+          lib.holding[story.id] = { subject: vague.subject, photo: vague, at: now.toISOString(), reports: story.items.length };
+        });
         return;
       }
       const declined = cache.get<{ at: string; reports: number; picker?: number }>(`nopick:${story.id}`);
@@ -389,7 +407,7 @@ export async function selectPhotos(
     };
     await Promise.all(Array.from({ length: Math.min(IN_FLIGHT, owned.length) }, worker));
     for (const story of owned) await alone(story, () => standIns.get(story.id)?.());
-    if (dropped.length) console.log(`Held photos dropped at publish (${dropped.length}): ${dropped.join("; ")}.`);
+    if (dropped.length) console.log(`Held photos dropped at publish (${dropped.length}, ${repaired} given a saved-pool photo instead): ${dropped.join("; ")}.`);
     if (minutes > 0) {
       const each = model.calls ? (model.ms / model.calls / 1000).toFixed(1) : "0";
       console.log(`Picture model ${PICTURE_MODEL}: ${model.calls} calls, ${each} s each${model.down ? ", unavailable" : ""}${Date.now() > model.until ? ", stopped at the time limit" : ""}.`);
