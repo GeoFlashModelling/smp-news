@@ -1,6 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
-import { geminiJson } from "../ai/gemini.js";
+import { readFile } from "node:fs/promises";
 import { USER_AGENT } from "./http.js";
 
 /** A short fact from Wikipedia (CC BY-SA 4.0), with the article it comes from. */
@@ -14,7 +12,8 @@ export interface Fact {
 
 export interface Facts {
   onThisDay: Fact | null;
-  funFact: Fact | null;
+  /** The Daily Chuckle: today's Chuck Norris line. */
+  chuckle: string | null;
 }
 
 const TIMEOUT_MS = 15_000;
@@ -72,95 +71,23 @@ async function onThisDay(now: Date): Promise<Fact | null> {
 }
 
 /**
- * Many "Did you know" facts only interest fans of a niche (a minor footballer, a B-side, a railway station): owner,
- * 11 Nov 2026, "they are a bit boring". The day's best few are chosen by a free AI request (`rankFacts`); this word
- * score orders them when the AI can't be asked.
+ * The Daily Chuckle (owner, 28 Nov 2026: a Chuck Norris line each day in place of Wikipedia's "Did you know" fact):
+ * the hand-picked list in `config/chuckles.json`, one a Perth day in order, then round again. A list rather than a
+ * joke site, whose lines are often crude or political.
  */
-const WOW = /\b(first|only|largest|biggest|smallest|tallest|oldest|youngest|longest|fastest|world|record|million|billion|species|planet|moon|stars?|space|ancient|fossils?|dinosaurs?|invented|accidentally|secretly|named after|animals?|birds?|sharks?|whales?|spiders?|insects?|dogs?|cats?|horses?|banned|illegal|mistaken|survived|escaped|discovered)\b/i;
-const NICHE = /\b(footballer|cricketer|rugby|baseball|basketball|ice hockey|politician|MLA|MP|councillor|bishop|priest|album|single|song|EP|episode|season|route|highway|railway|station|regiment|battalion|ship|frigate|destroyer|cultivar|genus|moth|beetle|snail|parish|electoral|constituency|by-election|footballers|league)\b/;
+export const CHUCKLES_FILE = "config/chuckles.json";
 
-function wordScore(text: string): number {
-  return (WOW.test(text) ? 2 : 0) + (/\d/.test(text) ? 1 : 0) + (AUSTRALIAN.test(text) ? 1 : 0) - (NICHE.test(text) ? 3 : 0);
+export async function dailyChuckle(now: Date, file = CHUCKLES_FILE): Promise<string | null> {
+  const lines = ((JSON.parse(await readFile(file, "utf8")) as { lines?: unknown }).lines ?? []) as unknown[];
+  const usable = lines.filter((l): l is string => typeof l === "string" && l.trim() !== "");
+  if (!usable.length) return null;
+  const perthDay = Math.floor((now.getTime() + PERTH_OFFSET_MS) / 86_400_000);
+  return usable[perthDay % usable.length]!;
 }
 
-const FACTS_PER_DAY = 24;
-const RANK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
-const RANK_SYSTEM = `You pick "Did you know" facts for the top of an Australian news website. Readers are ordinary adults, not specialists. From the numbered facts, choose the ${FACTS_PER_DAY} a curious reader would most enjoy: genuinely surprising, delightful or "I never knew that", understandable without background knowledge. Favour nature, animals, space, science, inventions, records, quirky history, odd coincidences and anything Australian. Leave out facts that only matter to fans of a niche (minor athletes, politicians, clergy, songs, albums, TV episodes, sports seasons, roads, railway stations, ships, military units, obscure species), facts that are just someone's job or title, and anything sad, violent or political. Return their numbers, best first.`;
-
-/** The day's most interesting facts, best first, by a free AI request; null when no free model answered. */
-async function rankFacts(hooks: Fact[]): Promise<number[] | null> {
-  if (!process.env.GEMINI_API_KEY) return null;
-  const list = hooks.map((h, i) => `${i}. ${h.text}`).join("\n");
-  const schema = { type: "object", properties: { best: { type: "array", items: { type: "integer" }, maxItems: FACTS_PER_DAY } }, required: ["best"] };
-  for (const model of RANK_MODELS) {
-    try {
-      const reply = await geminiJson(model, RANK_SYSTEM, list, schema, { retries: 1, timeoutMs: 60_000 });
-      const best = (reply.json as { best?: unknown } | null)?.best;
-      if (Array.isArray(best)) {
-        const picked = [...new Set(best.filter((n): n is number => Number.isInteger(n) && n >= 0 && n < hooks.length))];
-        if (picked.length >= 6) return picked;
-      }
-    } catch (err) {
-      console.log(`Fun fact ranking with ${model} failed: ${err instanceof Error ? err.message : err}`);
-    }
-  }
-  return null;
-}
-
-interface FactsState {
-  /** Perth date the choice was made. */
-  day: string;
-  facts: Fact[];
-  /** Chosen by the AI (true) or by word score only, in which case it is asked again next edition. */
-  ranked: boolean;
-}
-
-/**
- * Wikipedia's "Did you know…" facts (hand-picked, sourced, meant to be surprising), from the last week or so of the
- * main page. The day's most interesting are chosen once a day and kept in `stateFile`; a different one each hour,
- * in an order fixed by the hour so every page in an edition agrees.
- */
-async function funFact(now: Date, stateFile: string): Promise<Fact | null> {
-  const day = new Date(now.getTime() + PERTH_OFFSET_MS).toISOString().slice(0, 10);
-  let state: FactsState | null = null;
-  try {
-    state = JSON.parse(await readFile(stateFile, "utf8")) as FactsState;
-  } catch {
-    // first run: choose afresh
-  }
-  if (!state || state.day !== day || !state.ranked) {
-    const hooks = await didYouKnow();
-    if (hooks.length) {
-      const order = await rankFacts(hooks);
-      const facts = order ? order.map((i) => hooks[i]!) : hooks.map((h, i) => [h, wordScore(h.text), i] as const).sort((a, b) => b[1] - a[1] || a[2] - b[2]).slice(0, FACTS_PER_DAY).map(([h]) => h);
-      state = { day, facts, ranked: order !== null };
-      await mkdir(dirname(stateFile), { recursive: true });
-      await writeFile(stateFile, JSON.stringify(state));
-    }
-  }
-  if (!state?.facts.length) return null;
-  return state.facts[Math.floor(now.getTime() / 3_600_000) % state.facts.length]!;
-}
-
-async function didYouKnow(): Promise<Fact[]> {
-  const body = await getJson("https://en.wikipedia.org/w/api.php?action=parse&page=Wikipedia:Recent_additions&redirects=1&prop=text&format=json&formatversion=2");
-  const html: string = body.parse?.text ?? "";
-  const hooks: Fact[] = [];
-  for (const m of html.matchAll(/<li[^>]*>\s*(?:…|\.\.\.)\s*that([\s\S]*?)<\/li>/g)) {
-    const raw = m[1]!;
-    // Hooks like "... that, when X happened, ..." leave a leading comma once "that" is cut off.
-    const text = plain(raw).replace(/\?$/, "").replace(/^[\s,;:]+/, "");
-    if (text.length < 20 || text.length > 260 || GRIM.test(text)) continue;
-    const link = /<b>\s*<a href="\/wiki\/([^"#]+)"/.exec(raw) ?? /<a href="\/wiki\/([^"#:]+)"/.exec(raw);
-    if (!link) continue;
-    hooks.push({ text: `${text.charAt(0).toUpperCase()}${text.slice(1)}.`, url: `https://en.wikipedia.org/wiki/${link[1]}` });
-  }
-  return hooks;
-}
-
-/** Both facts; either is null when Wikipedia can't be reached, and the page just leaves that box out. */
-export async function loadFacts(now: Date, stateFile = ".cache/facts.json"): Promise<Facts> {
-  const safe = async (name: string, f: () => Promise<Fact | null>) => {
+/** "On this day" and the Daily Chuckle; either is null when it can't be had, and the page just leaves that box out. */
+export async function loadFacts(now: Date): Promise<Facts> {
+  const safe = async <T>(name: string, f: () => Promise<T | null>) => {
     try {
       return await f();
     } catch (err) {
@@ -168,6 +95,6 @@ export async function loadFacts(now: Date, stateFile = ".cache/facts.json"): Pro
       return null;
     }
   };
-  const [a, b] = await Promise.all([safe("On this day", () => onThisDay(now)), safe("Fun fact", () => funFact(now, stateFile))]);
-  return { onThisDay: a, funFact: b };
+  const [day, chuckle] = await Promise.all([safe("On this day", () => onThisDay(now)), safe("Daily Chuckle", () => dailyChuckle(now))]);
+  return { onThisDay: day, chuckle };
 }

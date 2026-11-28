@@ -61,7 +61,7 @@ ${cities}
   return page({ title: `Weather | ${SITE_NAME}`, description: "Seven-day forecasts for every Australian capital city.", root, active: "weather", body, updated });
 }
 
-/** A box beside "On this day" and "Fun fact" on the front page. */
+/** A box beside "On this day" and the Daily Chuckle on the front page. */
 export function quizBox(quiz: Quiz | null, root: string): string {
   if (!quiz) return "";
   const topics = [...new Set(quiz.questions.map((q) => q.category))].slice(0, 3);

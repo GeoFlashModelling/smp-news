@@ -158,14 +158,14 @@ function mixedList(stories: Story[], root: string, showSection = true): string {
 
 const WIKIPEDIA_CREDIT = `<a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener license">CC BY-SA 4.0</a>`;
 
-/** "On this day" (changes daily) and "Fun fact" (changes hourly), from Wikipedia; a box is left out when its fact is missing. */
+/** "On this day" from Wikipedia and the Daily Chuckle, both changing at midnight Perth time; a box is left out when it is missing. */
 function factsStrip(facts: Facts, quiz: Quiz | null): string {
   const credit = (fact: Fact) => `<p class="fact-credit"><a href="${esc(fact.url)}" rel="noopener">More on Wikipedia</a> · ${WIKIPEDIA_CREDIT}</p>`;
   const day = facts.onThisDay;
-  const fun = facts.funFact;
+  const chuckle = facts.chuckle;
   const boxes =
     (day ? `<div class="fact fact-day"><p class="fact-label">On this day</p><p class="fact-year">${day.year}</p><p class="fact-text">${esc(day.text)}</p>${credit(day)}</div>` : "") +
-    (fun ? `<div class="fact fact-fun"><p class="fact-label">Fun fact</p><p class="fact-title">Did you know?</p><p class="fact-text">${esc(fun.text)}</p>${credit(fun)}</div>` : "") +
+    (chuckle ? `<div class="fact fact-fun"><p class="fact-label">The Daily Chuckle</p><p class="fact-chuckle">${esc(chuckle)}</p><p class="fact-credit">A Chuck Norris fact · a new one each day</p></div>` : "") +
     quizBox(quiz, "");
   return boxes ? `<section class="facts" aria-label="Facts">${boxes}</section>` : "";
 }

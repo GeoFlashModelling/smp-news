@@ -190,6 +190,7 @@ main { padding-top: 20px; padding-bottom: 40px; }
 .fact .fact-year { font: 700 52px/1 var(--serif); color: var(--gold); letter-spacing: -1px; margin: 4px 0 8px; }
 .fact-fun { background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
 .fact-fun .fact-label { color: var(--link); }
+.fact .fact-chuckle { font: italic 600 20px/1.35 var(--serif); color: #fff; margin: 6px 0 10px; }
 .fact-quiz {
   position: relative;
   isolation: isolate;
