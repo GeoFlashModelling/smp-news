@@ -26,6 +26,8 @@ export interface Pool {
   looks: string;
   /** What the photo must look like less than `looks`, besides a portrait, map, page of text or old photograph. */
   avoid?: string[];
+  /** Only current-looking equipment (`MODERN_FROM`, `OLD_TECH_TITLE`). */
+  modern?: boolean;
 }
 
 interface Topic {
@@ -37,6 +39,7 @@ interface Topic {
   building?: boolean;
   /** A headline with these words uses the topic's words in another sense, so they don't count for it. */
   unless?: RegExp;
+  modern?: boolean;
 }
 
 /** A pool of things, not buildings: a building's outside is a wrong photo (an alumina refinery among data centres). */
@@ -44,8 +47,12 @@ const NOT_A_BUILDING = ["a photo of the outside of a building"];
 /** A place's views, not an event in it (police at a rally among Timor-Leste's photos). */
 const NOT_AN_EVENT = ["a crowd of people", "police officers", "people at a protest or rally"];
 
+/** An AI story beside a Commodore expansion board, a museum's BESM-6 or a 1980s bank terminal (owner, 28 Nov 2026). */
+const OLD_EQUIPMENT = "an old beige computer from the 1980s or 1990s";
+
 function topicPool(t: Topic): Pool {
-  return { subject: t.subject, categories: t.categories, looks: t.looks, ...(t.building ? {} : { avoid: NOT_A_BUILDING }) };
+  const avoid = [...(t.building ? [] : NOT_A_BUILDING), ...(t.modern ? [OLD_EQUIPMENT] : [])];
+  return { subject: t.subject, categories: t.categories, looks: t.looks, ...(avoid.length ? { avoid } : {}), ...(t.modern ? { modern: true } : {}) };
 }
 
 /** Sport first: "Swans prepare for AFLW final" is a football story before it is a Sydney one. */
@@ -65,8 +72,8 @@ const TOPICS: Topic[] = [
   { subject: "Swimming", words: /\b(swimm(ing|ers?))\b/i, categories: ["Swimming competitions"], looks: "a photo of a swimming race" },
   { subject: "Olympic Games", words: /\b(Olympics?|Olympians?|Paralympics?|Paralympians?|Commonwealth Games)\b/i, categories: ["Olympic stadiums"], looks: "a photo of a sports stadium" },
   { subject: "Elections", words: /\b(elections?|by-elections?|polling (booths?|places?|day|stations?)|ballots?|voters?|how-to-vote|democracy sausages?|campaign trail)\b/i, categories: ["Polling stations in Australia", "Voting in Australia", "Democracy sausages", "Australian federal election, 2022"], looks: "a photo of a ballot box or a polling place" },
-  { subject: "Artificial intelligence", words: /\b(AI|A\.I\.|[Aa]rtificial [Ii]ntelligence|[Cc]hatbots?|ChatGPT|OpenAI|Anthropic|[Mm]achine learning|Nvidia|[Ss]emiconductors?|[Cc]hipmakers?|[Dd]ata cent(re|er)s?)\b/, categories: ["Data centers", "Server rooms", "Supercomputers", "Integrated circuits"], looks: "a photo of computer servers, a data centre or computer chips" },
-  { subject: "Technology", words: /\b(tech|technology|software|smartphones?|iPhone|Apple|Google|Microsoft|Meta|cyber ?(attack|security)|hackers?|hacked|data breach(es)?)\b/i, categories: ["Computer hardware"], looks: "a photo of computers or electronics" },
+  { subject: "Artificial intelligence", words: /\b(AI|A\.I\.|[Aa]rtificial [Ii]ntelligence|[Cc]hatbots?|ChatGPT|OpenAI|Anthropic|[Mm]achine learning|Nvidia|[Ss]emiconductors?|[Cc]hipmakers?|[Dd]ata cent(re|er)s?)\b/, categories: ["Data centers", "Server rooms", "Supercomputers", "Integrated circuits"], looks: "a photo of computer servers, a data centre or computer chips", modern: true },
+  { subject: "Technology", words: /\b(tech|technology|software|smartphones?|iPhone|Apple|Google|Microsoft|Meta|cyber ?(attack|security)|hackers?|hacked|data breach(es)?)\b/i, categories: ["Laptops", "Smartphones", "Computer programming"], looks: "a photo of a laptop, a smartphone or a computer", modern: true },
   { subject: "Video games", words: /\b(video games?|gaming|gamers?|PlayStation|Xbox|Nintendo|Grand Theft Auto|GTA)\b/i, categories: ["Game controllers"], looks: "a photo of a video game controller" },
   { subject: "Space", words: /\b(NASA|SpaceX|rockets?|astronauts?|space station|ISS|satellites?|spacecraft|space (agency|industry|program|mission|flight|launch|podcast)|in space|outer space)\b/i, categories: ["Rocket launches"], looks: "a photo of a rocket launch" },
   { subject: "Astronomy", words: /\b(astronom(y|ers?|ical)|telescopes?|planets?|galax(y|ies)|black holes?|comets?|asteroids?|supernovae?|observator(y|ies)|neutron stars?|star system|solar system|moons?|lunar|(?<!Bruno )Mars|Martian|eclipses?|meteors?|meteorites?)\b/i, categories: ["Observatories in Australia", "Telescopes"], looks: "a photo of an observatory or a telescope", building: true },
@@ -398,10 +405,22 @@ export function shotAtEvent(title: string, pool: Pool): boolean {
 const NOT_PHOTO_TITLE = /\b(3D|illustrations?|render(ing|ed)?|clip ?art|vector|icons?|infographic|cartoon)\b/i;
 const OFFICIAL_TITLE = /\b(Secretary|Minister|President|Senator|Governor|Mayor|Premier|Ambassador|Chancellor|Congress(wo)?man|Commissioner|MP)\b(?!['’]s)/;
 
+/**
+ * A modern pool's photos are recent and dated (an undated one may be a scanned brochure), and their names name no
+ * museum or old machine: a 2023 photo of a Commodore A590 board is still a 1980s computer.
+ */
+const MODERN_FROM = 2015;
+const OLD_TECH_TITLE =
+  /\b(muse(um|o|u)|historic\w*|vintage|retro|antique|obsolete|Commodore|Amiga|Atari|Robotron|BESM|CSIRAC|ZX ?Spectrum|Apple II|Macintosh (Plus|SE|Classic)|PDP|VAX|UNIVAC|Cray|IBM PC|floppy|CRT|Convex|mainframe)\b/i;
+
 /** A saved photo the pool no longer offers: shot at an event, old, drawn or of an official by its title (filters added after it was saved). */
 export function unfitTitle(title: string, pool: Pool): boolean {
   const t = title.replace(/_/g, " ");
-  return OLD_TITLE.test(t) || NOT_PHOTO_TITLE.test(t) || OFFICIAL_TITLE.test(t) || shotAtEvent(title, pool);
+  return OLD_TITLE.test(t) || NOT_PHOTO_TITLE.test(t) || OFFICIAL_TITLE.test(t) || shotAtEvent(title, pool) || (pool.modern === true && OLD_TECH_TITLE.test(t));
+}
+
+function tooOld(photo: Photo, pool: Pool): boolean {
+  return pool.modern ? (photo.taken ?? 0) < MODERN_FROM : (photo.taken ?? OLDEST_YEAR) < OLDEST_YEAR;
 }
 
 /** Each category's files in turn (first of each, then second of each…), so a large first category cannot fill the pool. */
@@ -427,7 +446,7 @@ export async function poolPhotos(pool: Pool, cache: ImageCache, size = POOL_SIZE
   return unique.flatMap((f) => {
     const photo = found.get(f);
     if (!photo || photo.width < SHOW_WIDTH) return [];
-    if ((photo.taken ?? OLDEST_YEAR) < OLDEST_YEAR || unfitTitle(f.replace(/\.\w+$/, ""), pool)) return [];
+    if (tooOld(photo, pool) || unfitTitle(f.replace(/\.\w+$/, ""), pool)) return [];
     const ratio = photo.width / photo.height;
     if (ratio < NARROWEST || ratio > WIDEST) return [];
     return [{ ...photo, subject: pool.subject, title: f.replace(/\.\w+$/, ""), standIn: true, related: true }];

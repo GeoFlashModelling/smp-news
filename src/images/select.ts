@@ -24,7 +24,7 @@ import {
 } from "./library.js";
 import { isPersonName, otherPerson, searchPhotos, usableQuery, type SearchBudget } from "./search.js";
 import { clipStats, photoScores } from "./clip.js";
-import { isCrimeStory, isPoliceStandIn, looksLikePolice, policeOf, policePhotos, storyOrder } from "./standin.js";
+import { isCrimeStory, isPoliceStandIn, looksLikePolice, oldPoliceStandIn, policeOf, policePhotos, storyOrder } from "./standin.js";
 import { ladderPools, poolChoices, showsPool, stillInPool } from "./ladder.js";
 import { entityLogos, entityPhotos, isBroad, prefetchEntities, storyEntities, type Entity } from "./wikidata.js";
 import { findFiles, findPhotos, notAPhotoFile, type Photo } from "./wikimedia.js";
@@ -92,7 +92,7 @@ export function deathRoute(story: Story): "quiet" | "hints" {
 
 /** A held police vehicle goes once a rule change means a fresh pick would not reach it: no longer a crime, or now a quiet death. */
 export function policeOutgrown(story: Story, held: Photo, legal: boolean): boolean {
-  return isPoliceStandIn(held) && (!isCrimeStory(story, legal) || deathRoute(story) === "quiet");
+  return isPoliceStandIn(held) && (!isCrimeStory(story, legal) || deathRoute(story) === "quiet" || oldPoliceStandIn(held));
 }
 
 function storyWords(story: Story): string {

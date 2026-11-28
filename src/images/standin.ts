@@ -13,17 +13,44 @@ import { findFiles, type Photo } from "./wikimedia.js";
  * own state or New Zealand, from their Wikimedia Commons category; each story takes its own file, the same one every
  * edition.
  */
-const POLICE: Record<string, { category: string; subject: string }> = {
-  WA: { category: "Vehicles of the Western Australia Police", subject: "Western Australia Police vehicle" },
-  NSW: { category: "Vehicles of the New South Wales Police Force", subject: "NSW Police vehicle" },
-  VIC: { category: "Vehicles of the Victoria Police", subject: "Victoria Police vehicle" },
-  QLD: { category: "Vehicles of the Queensland Police", subject: "Queensland Police vehicle" },
-  SA: { category: "Vehicles of the South Australia Police", subject: "South Australia Police vehicle" },
-  TAS: { category: "Vehicles of the Tasmanian Police", subject: "Tasmania Police vehicle" },
-  NT: { category: "Vehicles of the Northern Territory Police", subject: "Northern Territory Police vehicle" },
-  ACT: { category: "Vehicles of ACT Policing", subject: "ACT Policing vehicle" },
-  NZ: { category: "Police automobiles in New Zealand", subject: "New Zealand Police car" },
+const POLICE: Record<string, { categories: string[]; subject: string }> = {
+  WA: { categories: ["Vehicles of the Western Australia Police"], subject: "Western Australia Police vehicle" },
+  NSW: { categories: ["Vehicles of the New South Wales Police Force"], subject: "NSW Police vehicle" },
+  VIC: { categories: ["Vehicles of the Victoria Police"], subject: "Victoria Police vehicle" },
+  QLD: { categories: ["Vehicles of the Queensland Police"], subject: "Queensland Police vehicle" },
+  SA: { categories: ["Vehicles of the South Australia Police"], subject: "South Australia Police vehicle" },
+  TAS: { categories: ["Vehicles of the Tasmanian Police"], subject: "Tasmania Police vehicle" },
+  NT: { categories: ["Vehicles of the Northern Territory Police"], subject: "Northern Territory Police vehicle" },
+  /** ACT Policing is part of the AFP; its own category holds nothing newer than 2014 (28 Nov 2026). */
+  ACT: { categories: ["Vehicles of ACT Policing", "Vehicles of the Australian Federal Police"], subject: "ACT Policing vehicle" },
+  NZ: { categories: ["Police automobiles in New Zealand"], subject: "New Zealand Police car" },
 };
+
+/**
+ * Only current-looking police vehicles (owner, 28 Nov 2026: the cars shown were older models). Most files are from
+ * 2005–08 fleets. Commons names usually lead with the vehicle's model year ("2012 Holden Commodore (VE II MY12) SV6
+ * sedan, Western Australia Police (2015-11-14)"), the last year of a range ("2014-2016 Hyundai Genesis"); else the
+ * earliest year the name gives ("2x 2014 Holden Commodore's NZ Police"); else the year the photo was taken. Museum and
+ * historic cars are photographed recently, so their names rule them out.
+ * Tasmania and the Northern Territory have no such file yet; their crime stories go on to a court or the place.
+ */
+const MODERN_FROM = 2017;
+const MODEL_YEAR = /^((?:19|20)\d\d)(?:[-–]((?:19|20)\d\d))?\b/;
+const HISTORIC = /\b(museum|historic(al)?|heritage|vintage|classic|restored|veteran|antique)\b/i;
+
+export function modernPolice(file: string, taken?: number): boolean {
+  const name = file.replace(/_/g, " ");
+  if (HISTORIC.test(name)) return false;
+  const model = MODEL_YEAR.exec(name);
+  const named = [...name.matchAll(/\b(?:19|20)\d\d\b/g)].map((m) => Number(m[0]));
+  const year = model ? Number(model[2] ?? model[1]) : named.length ? Math.min(...named) : taken;
+  return year !== undefined && year >= MODERN_FROM;
+}
+
+/** The Commons file name of a photo, from its page address. */
+function fileOf(photo: Photo): string {
+  return decodeURIComponent(photo.page.replace(/^.*\/File:/, ""));
+}
 const NZ_REGIONS = new Set(["Auckland", "Wellington", "Christchurch", "Otago", "Southland", "Bay of Plenty", "Northland"]);
 const CRIME = /\b(police|stab(bed|bing|bings)?|shoot(ing|ings)?(?!\s+down?\b)|shot(?!\s+down?\b)|murder(ed|s)?|manslaughter|assault(ed)?|burglar(y|ies)|robber(y|ies)|arrest(ed|s)?|charged|crime|criminal|drugs?|cartel|traffick(ing|ed)|siege|manhunt|crash(es)?|collision|ram-raid|carjack(ing|ed))\b/i;
 const FILES_LISTED = 200;
@@ -86,6 +113,11 @@ export function isPoliceStandIn(photo: Photo): boolean {
   return photo.standIn === true && photo.related !== true && POLICE_SUBJECTS.has(photo.subject);
 }
 
+/** A held police stand-in of an older model (`modernPolice`), chosen before the rule; the story chooses again. */
+export function oldPoliceStandIn(photo: Photo): boolean {
+  return isPoliceStandIn(photo) && !modernPolice(fileOf(photo), photo.taken);
+}
+
 /**
  * The one police force the story is about: the only state or New Zealand its headlines name, else its local or New
  * Zealand section. None when the headlines name another country (a UK story filed in Local NSW) or two forces.
@@ -146,10 +178,11 @@ export async function policePhotos(story: Story, cache: ImageCache): Promise<Pho
   const force = policeOf(story);
   const police = force ? POLICE[force] : undefined;
   if (!police) return [];
-  const files = storyOrder(story.id, await categoryFiles(police.category, cache));
+  const listed = await Promise.all(police.categories.map((c) => categoryFiles(c, cache)));
+  const files = storyOrder(story.id, [...new Set(listed.flat())]);
   const found = await findFiles(new Map(files.map((f) => [f, police.subject])), cache);
   return files.flatMap((f) => {
     const photo = found.get(f);
-    return photo ? [{ ...photo, subject: police.subject, standIn: true }] : [];
+    return photo && modernPolice(f, photo.taken) ? [{ ...photo, subject: police.subject, standIn: true }] : [];
   });
 }

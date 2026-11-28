@@ -82,7 +82,8 @@ const POOL_LOOK_TIMEOUT_MS = 180_000;
  * cameras, a Korean military exercise in Rocket launches and a named player; passed all 14 AFL and rugby matches;
  * missed a posed tourist group and refused a Bloomberg terminal); qwen3.5:4b 16 right. Null when Ollama did not answer.
  */
-export async function showsPoolSubject(subject: string, photo: Photo): Promise<boolean | null> {
+export async function showsPoolSubject(subject: string, photo: Photo, modern = false): Promise<boolean | null> {
+  const dated = modern ? "\n- it shows old or obsolete equipment: a beige or 1980s-1990s computer, a bulky CRT screen, an old circuit board or a museum exhibit" : "";
   try {
     const res = await fetch(photo.src.replace(/\/\d+px-/, "/330px-"), { headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) return null;
@@ -92,7 +93,7 @@ Does the photo have any of these faults?
 - it is a portrait or posed photo of one person or a small group, or the file name names a person
 - it shows a politician or official at an event
 - it shows soldiers, weapons or a military exercise (unless the subject is defence or the military)
-- it is a drawing, painting, 3D render, diagram or screenshot
+- it is a drawing, painting, 3D render, diagram or screenshot${dated}
 Nothing else is a fault: any sport, match action, crowds, stadiums, buildings, machines, workers and street scenes are fine.
 Answer FAULT or FINE first, then at most ten words why.`;
     const answer = await fetch(`${OLLAMA_URL}/api/generate`, {
