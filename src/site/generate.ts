@@ -9,7 +9,7 @@ import { renderQuiz, renderWeather } from "./extras.js";
 import { SITE_HOST, SITE_NAME } from "./html.js";
 import { renderAbout, renderFront, renderNotFound, renderSection, renderStory } from "./render.js";
 
-const ASSETS = ["site.css", "site.js", "favicon.svg", "smp-wordmark.svg", "quiz-art.webp", "chuckle-art.webp", "day-art.webp"];
+const ASSETS = ["site.css", "site.js", "favicon.svg", "smp-wordmark.svg", "smp-news-logo.svg", "icon-512.png", "quiz-art.webp", "chuckle-art.webp", "day-art.webp", "weather-art.webp"];
 
 async function put(dir: URL, path: string, content: string): Promise<void> {
   const file = new URL(path, dir);
@@ -49,7 +49,7 @@ export async function generateSite(dir: URL, stories: Story[], front: FrontPage,
   await write("CNAME", `${SITE_HOST}\n`);
   await write(
     "manifest.webmanifest",
-    JSON.stringify({ name: SITE_NAME, short_name: "SMP News", start_url: "/", display: "standalone", background_color: "#0b1620", theme_color: "#162939", icons: [{ src: "/assets/favicon.svg", sizes: "any", type: "image/svg+xml" }] }, null, 2),
+    JSON.stringify({ name: SITE_NAME, short_name: "SMP News", start_url: "/", display: "standalone", background_color: "#0b1620", theme_color: "#162939", icons: [{ src: "/assets/favicon.svg", sizes: "any", type: "image/svg+xml" }, { src: "/assets/icon-512.png", sizes: "512x512", type: "image/png" }] }, null, 2),
   );
   await write(
     "edition.json",

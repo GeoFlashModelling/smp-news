@@ -40,7 +40,7 @@ function days(f: Forecast, wide: boolean, hidden: boolean): string {
 export function weatherStrip(forecasts: Forecast[] | null, root: string): string {
   if (!forecasts) return "";
   const options = forecasts.map((f) => `<option value="${f.city.id}" data-tz="${esc(f.city.timeZones.join(" "))}">${esc(f.city.name)} (${f.city.state})</option>`).join("");
-  return `<section class="wx" aria-labelledby="h-wx" data-wx>
+  return `<section class="wx wx-art" aria-labelledby="h-wx" data-wx>
 <div class="wx-head"><h2 id="h-wx">Weather <span class="wx-name" data-wx-name>${esc(forecasts[0]!.city.name)}</span></h2><label class="wx-change">Change <select data-wx-select>${options}</select></label><a class="wx-all" href="${root}weather/">All capitals →</a></div>
 ${forecasts.map((f, n) => days(f, false, n > 0)).join("")}
 <p class="wx-credit">${WEATHER_CREDIT}</p>
@@ -53,8 +53,11 @@ export function renderWeather(forecasts: Forecast[] | null, updated: Date): stri
     ? forecasts.map((f) => `<section class="wx wx-city" id="${f.city.id}" aria-labelledby="h-${f.city.id}"><h2 id="h-${f.city.id}">${esc(f.city.name)} <span class="wx-state">${f.city.state}</span></h2>${days(f, true, false)}</section>`).join("")
     : `<p class="callout">The forecast couldn't be loaded for this edition. It will be back next edition.</p>`;
   const body = `<article class="weather">
+<header class="wx-hero">
+<p class="fact-label">Every capital city</p>
 <h1>7-day weather</h1>
 <p class="note">Highs and lows in °C, with the chance of rain when it is 10% or more. Updated with every edition.</p>
+</header>
 ${cities}
 <p class="wx-credit">${WEATHER_CREDIT}</p>
 </article>`;

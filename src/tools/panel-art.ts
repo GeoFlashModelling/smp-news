@@ -5,15 +5,17 @@
  */
 import sharp from "sharp";
 
-const W = 1200;
-const H = 900;
+let W = 1200;
+let H = 900;
 /** Where the rays meet: the picture sits here, top right, so a panel cropped from the right still shows it. */
-const FX = 960;
-const FY = 185;
+let FX = 960;
+let FY = 185;
 const OUTLINE = "#2a0b45";
 
 interface Theme {
   name: string;
+  /** Canvas and ray centre, when not the 1200×900 panel. */
+  frame?: { w: number; h: number; fx: number; fy: number };
   centre: string;
   middle: string;
   edge: string;
@@ -76,6 +78,7 @@ function defs(theme: Theme): string {
 <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8d93a8"/><stop offset="0.45" stop-color="#eef0f6"/><stop offset="1" stop-color="#6c7288"/></linearGradient>
 <radialGradient id="bulb" cx="0.4" cy="0.35" r="0.7"><stop offset="0" stop-color="#fffde8"/><stop offset="0.5" stop-color="#ffe14a"/><stop offset="1" stop-color="#f59e0b"/></radialGradient>
 <radialGradient id="face" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#fff3a0"/><stop offset="0.55" stop-color="#ffcc22"/><stop offset="1" stop-color="#f08a00"/></radialGradient>
+<linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.6" stop-color="#eef6ff"/><stop offset="1" stop-color="#b9d4f2"/></linearGradient>
 <linearGradient id="tear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6f6ff"/><stop offset="1" stop-color="#3fa9f5"/></linearGradient>
 <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d8fbff" stop-opacity="0.55"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.2"/><stop offset="1" stop-color="#9fe8ff" stop-opacity="0.5"/></linearGradient>
 <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
@@ -167,6 +170,60 @@ ${cells.join("")}
 </g>`;
 }
 
+const SKY_LINE = "#0b1f45";
+
+function sun(x: number, y: number, r: number): string {
+  const spikes = Array.from({ length: 12 }, (_, i) => {
+    const a = (i / 12) * Math.PI * 2;
+    const side = (Math.PI / 12) * 0.55;
+    const p = (angle: number, d: number) => `${(x + Math.cos(angle) * d).toFixed(1)},${(y + Math.sin(angle) * d).toFixed(1)}`;
+    return `M${p(a - side, r * 1.12)} L${p(a, r * 1.62)} L${p(a + side, r * 1.12)} Z`;
+  }).join(" ");
+  return `<circle cx="${x}" cy="${y}" r="${r * 2.3}" fill="url(#glow)"/>
+<g filter="url(#shadow)">
+<path d="${spikes}" fill="url(#gold)" stroke="${SKY_LINE}" stroke-width="${r * 0.07}" stroke-linejoin="round"/>
+<circle cx="${x}" cy="${y}" r="${r}" fill="url(#face)" stroke="${SKY_LINE}" stroke-width="${r * 0.08}"/>
+<ellipse cx="${x - r * 0.38}" cy="${y - r * 0.44}" rx="${r * 0.34}" ry="${r * 0.18}" transform="rotate(-30 ${x - r * 0.38} ${y - r * 0.44})" fill="#fff" opacity="0.75"/>
+</g>`;
+}
+
+/** A puffy cloud: its outline is the same circles drawn larger in navy underneath. */
+function cloud(x: number, y: number, s: number): string {
+  const puffs: [number, number, number][] = [[-95, 22, 58], [-40, -18, 78], [42, -34, 92], [118, 4, 66], [10, 30, 70], [-130, 40, 40], [160, 40, 42]];
+  const at = (sign: number) => puffs.map(([dx, dy, r]) => `<circle cx="${x + dx * s}" cy="${y + dy * s}" r="${(r + sign) * s}"/>`).join("");
+  return `<g filter="url(#shadow)">
+<g fill="${SKY_LINE}">${at(8)}<rect x="${x - 138 * s}" y="${y + 30 * s}" width="${306 * s}" height="${58 * s}" rx="${29 * s}"/></g>
+<g fill="url(#cloud)">${at(0)}<rect x="${x - 132 * s}" y="${y + 36 * s}" width="${294 * s}" height="${46 * s}" rx="${23 * s}"/></g>
+<ellipse cx="${x + 10 * s}" cy="${y - 70 * s}" rx="${50 * s}" ry="${20 * s}" fill="#fff" opacity="0.8"/>
+</g>`;
+}
+
+function raindrops(x: number, y: number, s: number): string {
+  return [[-80, 0], [0, 22], [80, 0]]
+    .map(([dx, dy]) => {
+      const cx = x + dx! * s;
+      const cy = y + dy! * s;
+      return `<path d="M${cx},${cy - 30 * s} C${cx + 6 * s},${cy - 14 * s} ${cx + 20 * s},${cy} ${cx + 20 * s},${cy + 12 * s} A${20 * s},${20 * s} 0 0 1 ${cx - 20 * s},${cy + 12 * s} C${cx - 20 * s},${cy} ${cx - 6 * s},${cy - 14 * s} ${cx},${cy - 30 * s} Z" fill="url(#tear)" stroke="${SKY_LINE}" stroke-width="${5 * s}" transform="rotate(14 ${cx} ${cy})"/>`;
+    })
+    .join("");
+}
+
+function bolt(x: number, y: number, s: number): string {
+  return `<path d="M${x + 14 * s},${y - 60 * s} L${x - 30 * s},${y + 8 * s} L${x - 2 * s},${y + 8 * s} L${x - 20 * s},${y + 62 * s} L${x + 34 * s},${y - 12 * s} L${x + 6 * s},${y - 12 * s} Z" fill="url(#gold)" stroke="${SKY_LINE}" stroke-width="${6 * s}" stroke-linejoin="round" filter="url(#shadow)"/>`;
+}
+
+/** Temperatures scattered across the left of a wide banner, one to a cell of a loose grid. */
+function floatingTemps(rand: () => number, words: string[], colours: string[]): string {
+  const out: string[] = [];
+  const cols = 7;
+  for (let i = 0; i < cols * 2; i++) {
+    const x = 60 + (i % cols) * ((W * 0.72) / cols) + rand() * 80;
+    const y = 150 + Math.floor(i / cols) * 300 + rand() * 120;
+    out.push(`<text x="${x.toFixed(0)}" y="${y.toFixed(0)}" transform="rotate(${(rand() * 30 - 15).toFixed(0)} ${x.toFixed(0)} ${y.toFixed(0)})" font-family="Arial Black, Impact, sans-serif" font-size="${(60 + rand() * 50).toFixed(0)}" fill="${colours[i % colours.length]}" opacity="${(0.12 + rand() * 0.12).toFixed(2)}">${words[Math.floor(rand() * words.length)]}</text>`);
+  }
+  return out.join("");
+}
+
 function floatingText(rand: () => number, words: string[], colours: string[], count: number): string {
   const out: string[] = [];
   // One word to a cell of a loose grid on the left, so they don't pile up.
@@ -211,9 +268,22 @@ const THEMES: Theme[] = [
     picture: calendar(885, 178, 0.85) + hourglass(1070, 170, 0.8),
     floaters: (rand) => floatingText(rand, ["1066", "1788", "1901", "1969", "2000"], ["#a8f6ff", "#ffffff", "#ffe066"], 7),
   },
+  {
+    // A wide banner for the weather strip: the picture stays in the top-right band above the day tiles.
+    name: "weather-art",
+    frame: { w: 2400, h: 600, fx: 2190, fy: 115 },
+    centre: "#ffb547",
+    middle: "#1f78c8",
+    edge: "#071a3d",
+    glow: "#ffe27a",
+    sparkle: ["#ffe066", "#ffffff", "#9fe3ff", "#c9f1ff"],
+    picture: sun(2250, 98, 62) + cloud(2085, 150, 0.62) + raindrops(2060, 222, 0.55) + bolt(2185, 222, 0.5),
+    floaters: (rand) => floatingTemps(rand, ["32°", "18°", "25°", "°C", "40°", "12°"], ["#ffe066", "#ffffff", "#9fe3ff"]),
+  },
 ];
 
 for (const [n, theme] of THEMES.entries()) {
+  ({ w: W, h: H, fx: FX, fy: FY } = theme.frame ?? { w: 1200, h: 900, fx: 960, fy: 185 });
   const rand = random(17 + n * 101);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 ${defs(theme)}

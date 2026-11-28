@@ -115,6 +115,7 @@ export function page(o: PageOptions): string {
 <meta name="description" content="${esc(o.description)}">
 <meta name="theme-color" content="#162939">
 <link rel="icon" href="${o.root}assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${o.root}assets/icon-512.png">
 <link rel="manifest" href="${o.root}manifest.webmanifest">
 <link rel="stylesheet" href="${o.root}assets/site.css?v=${ASSET_VERSION}">
 </head>
@@ -122,7 +123,7 @@ export function page(o: PageOptions): string {
 <a class="skip" href="#main">Skip to stories</a>
 <header class="masthead">
   <div class="wrap mast-row">
-    <a class="brand" href="${o.root}" aria-label="${SITE_NAME} home"><img src="${o.root}assets/smp-wordmark.svg" alt="S.M.P." width="104" height="25"><span>News</span></a>
+    <a class="brand" href="${o.root}" aria-label="${SITE_NAME} home"><img src="${o.root}assets/smp-news-logo.svg" alt="The SMP News" width="222" height="52"></a>
     <p class="tagline"><strong>Our Country, Our Stories.</strong> <span>No Agenda.</span></p>
     <a class="how" href="${o.root}about/"${o.active === "about" ? ' aria-current="page"' : ""}>How this works</a>
   </div>
