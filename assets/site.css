@@ -188,27 +188,54 @@ main { padding-top: 20px; padding-bottom: 40px; }
 .fact-text { font: 16px/1.5 var(--serif); color: var(--text); }
 .fact-title { font: 700 22px/1.2 var(--serif); color: #fff; }
 .fact .fact-year { font: 700 52px/1 var(--serif); color: var(--gold); letter-spacing: -1px; margin: 4px 0 8px; }
-.fact-fun { background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
-.fact-fun .fact-label { color: var(--link); }
-.fact .fact-chuckle { font: italic 600 20px/1.35 var(--serif); color: #fff; margin: 6px 0 10px; }
-.fact-quiz {
+.fact .fact-chuckle { font: italic 600 20px/1.35 var(--serif); color: #fff; margin: 2px 0 10px; }
+/*
+ * The three front-page panels share one look: a starburst picture (assets/*-art.webp, drawn by
+ * src/tools/panel-art.ts) with its picture top right, the label and big number beside it, and the text on a dark
+ * glass card below so it reads over the art.
+ */
+.fact-art {
+  --art-ink: 9, 5, 28;
   position: relative;
   isolation: isolate;
-  background:
-    radial-gradient(95% 80% at 8% 0%, color-mix(in srgb, var(--paper) 46%, transparent), transparent 48%),
-    radial-gradient(75% 90% at 100% 0%, color-mix(in srgb, var(--gold) 42%, transparent), transparent 54%),
-    radial-gradient(70% 60% at 80% 100%, color-mix(in srgb, var(--link) 28%, transparent), transparent 52%),
-    radial-gradient(45% 50% at 30% 80%, color-mix(in srgb, var(--left) 18%, transparent), transparent 62%),
-    linear-gradient(165deg, var(--surface-2), var(--navy) 46%, var(--bg));
-  border: 1px solid color-mix(in srgb, var(--paper) 48%, var(--gold-2));
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--paper) 62%, transparent),
-    inset 0 0 28px color-mix(in srgb, var(--paper) 8%, transparent);
+  padding: 14px 14px 14px;
+  background: var(--art) right top / cover no-repeat, var(--art-base);
+  border: 1px solid color-mix(in srgb, var(--paper) 30%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper) 45%, transparent), 0 8px 22px rgba(0, 0, 0, 0.35);
   overflow: hidden;
 }
-.fact-quiz::before,
-.fact-quiz::after { content: ""; position: absolute; pointer-events: none; }
-.fact-quiz::before {
+.fact-day { --art: url("day-art.webp"); --art-base: #0b2350; }
+.fact-fun { --art: url("chuckle-art.webp"); --art-base: #4a0f45; }
+.fact-quiz { --art: url("quiz-art.webp"); --art-base: #1e0b55; }
+.fact-art { container-type: inline-size; }
+.fact-head { min-height: 112px; max-width: 58%; padding: 0 2px 10px; }
+@container (min-width: 520px) { .fact-body { max-width: 60%; } .fact-head { min-height: 96px; } }
+.fact-art .fact-label {
+  display: inline-block;
+  margin: 0 0 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(var(--art-ink), 0.62);
+  border: 1px solid color-mix(in srgb, var(--paper) 28%, transparent);
+  color: #ffe27a;
+}
+.fact-art .fact-year,
+.fact-art .quiz-mark { margin: 2px 0 0; filter: drop-shadow(0 3px 0 rgba(var(--art-ink), 0.7)) drop-shadow(0 0 10px rgba(var(--art-ink), 0.5)); }
+.fact-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 10px;
+  border-radius: 10px;
+  background: rgba(var(--art-ink), 0.76);
+  border: 1px solid color-mix(in srgb, var(--paper) 16%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.fact-art .fact-credit, .fact-art .fact-credit a { color: #c9c3e6; }
+.fact-art::before,
+.fact-art::after { content: ""; position: absolute; pointer-events: none; z-index: 0; }
+.fact-art::before {
   inset: -55%;
   background: linear-gradient(
     115deg,
@@ -220,7 +247,7 @@ main { padding-top: 20px; padding-bottom: 40px; }
   );
   transform: translateX(-12%) rotate(8deg);
 }
-.fact-quiz::after {
+.fact-art::after {
   inset: 0;
   background-repeat: no-repeat;
   background-image:
@@ -235,10 +262,12 @@ main { padding-top: 20px; padding-bottom: 40px; }
     radial-gradient(circle at 64% 70%, var(--gold) 0 1.2px, transparent 6px);
   opacity: 0.8;
 }
-.fact-quiz > * { position: relative; z-index: 1; }
+.fact-art > * { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: no-preference) {
-  .fact-quiz::before { animation: quiz-sheen 7s ease-in-out infinite; }
-  .fact-quiz::after { animation: quiz-glitter 2.6s steps(1, end) infinite; }
+  .fact-art::before { animation: quiz-sheen 7s ease-in-out infinite; }
+  .fact-art::after { animation: quiz-glitter 2.6s steps(1, end) infinite; }
+  .fact-fun::before { animation-delay: -2.3s; }
+  .fact-day::before { animation-delay: -4.6s; }
 }
 @keyframes quiz-sheen {
   0%, 18% { transform: translateX(-20%) rotate(8deg); }
@@ -250,15 +279,15 @@ main { padding-top: 20px; padding-bottom: 40px; }
   50% { opacity: 0.4; background-position: -5px 7px, 9px -3px, 7px 5px, -7px -5px, 5px -9px, -3px 7px, 9px 1px, 3px 7px, -8px 2px; }
   75% { opacity: 1; background-position: 3px 3px, -5px -7px, -7px 3px, 9px 1px, 1px 7px, 5px -5px, -9px 5px, 7px -7px, 4px -6px; }
 }
-.fact-quiz .fact-label { color: var(--gold); }
 .fact-quiz .quiz-mark {
-  margin: 2px 0 0;
   font: 700 68px/0.85 var(--serif);
   letter-spacing: -2px;
   color: var(--gold);
 }
+.fact-art .fact-year { color: #ffd54a; }
 @supports ((background-clip: text) or (-webkit-background-clip: text)) {
-  .fact-quiz .quiz-mark {
+  .fact-quiz .quiz-mark,
+  .fact-art .fact-year {
     background: linear-gradient(185deg, var(--paper) 0%, var(--gold) 46%, color-mix(in srgb, var(--paper) 62%, var(--gold)) 72%, var(--gold-2));
     -webkit-background-clip: text;
     background-clip: text;
@@ -339,17 +368,32 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--pape
   display: flex;
   gap: 18px;
   align-items: center;
+  min-height: 220px;
   margin: 0 0 16px;
-  padding: 18px 20px;
-  border: 1px solid var(--gold-2);
+  padding: 22px 34% 22px 22px;
+  border: 1px solid color-mix(in srgb, var(--paper) 30%, transparent);
   border-radius: var(--radius);
   background:
-    radial-gradient(80% 140% at 0% 0%, rgba(217, 192, 138, 0.2), transparent 55%),
-    linear-gradient(165deg, #1c3344, var(--navy));
+    linear-gradient(90deg, rgba(9, 5, 28, 0.82), rgba(9, 5, 28, 0.55) 55%, transparent 75%),
+    url("quiz-art.webp") right top / cover no-repeat,
+    #1e0b55;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paper) 45%, transparent), 0 8px 22px rgba(0, 0, 0, 0.35);
+  text-shadow: 0 2px 6px rgba(9, 5, 28, 0.8);
 }
-.quiz-hero .quiz-mark { margin: 0; font: 700 76px/0.8 var(--serif); letter-spacing: -3px; color: var(--gold); }
+.quiz-hero .quiz-mark { margin: 0; font: 700 76px/0.8 var(--serif); letter-spacing: -3px; color: #ffd54a; text-shadow: 0 4px 0 rgba(9, 5, 28, 0.6); }
 .quiz-hero h1 { margin: 0 0 6px; }
-.quiz-hero .fact-label { color: var(--gold); }
+.quiz-hero .note { color: #e6e1f7; }
+.quiz-hero .fact-label { color: #ffe27a; }
+@media (max-width: 560px) {
+  .quiz-hero {
+    min-height: 0;
+    padding: 118px 18px 18px;
+    background:
+      linear-gradient(0deg, rgba(9, 5, 28, 0.86) 0 52%, transparent 78%),
+      url("quiz-art.webp") right top / cover no-repeat,
+      #1e0b55;
+  }
+}
 .quiz-score {
   margin: 0 0 16px;
   padding: 12px 14px;

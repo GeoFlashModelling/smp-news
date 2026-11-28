@@ -9,7 +9,7 @@ import { renderQuiz, renderWeather } from "./extras.js";
 import { SITE_HOST, SITE_NAME } from "./html.js";
 import { renderAbout, renderFront, renderNotFound, renderSection, renderStory } from "./render.js";
 
-const ASSETS = ["site.css", "site.js", "favicon.svg", "smp-wordmark.svg"];
+const ASSETS = ["site.css", "site.js", "favicon.svg", "smp-wordmark.svg", "quiz-art.webp", "chuckle-art.webp", "day-art.webp"];
 
 async function put(dir: URL, path: string, content: string): Promise<void> {
   const file = new URL(path, dir);

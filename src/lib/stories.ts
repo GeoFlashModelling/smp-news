@@ -220,7 +220,7 @@ const TITLE_SPORT = /\b(AFLW?|NRLW?|cricket|Test match|rugby|A-League|Matildas|S
 
 /** Mining & Resources: miners, mines, ores and oil and gas, by name (owner, 28 Nov 2026). */
 const MINING_TITLE =
-  /\b(mining|miners?|mines|mine ?sites?|mine (workers?|closure|expansion|collapse)|iron ore|lithium|rare earths?|nickel|copper|uranium|bauxite|alumina|coal ?mines?|gold ?mines?|critical minerals|BHP|Rio Tinto|Fortescue|Newmont|Northern Star|Pilbara Minerals|Lynas|Mineral Resources|Woodside|Santos|Chevron|LNG|offshore gas|gas field|oil and gas)\b/i;
+  /\b(mining|miners?|mines|mine ?sites?|mine (workers?|closure|expansion|collapse)|iron ore|lithium|rare earths?|nickel|copper|uranium|bauxite|alumina|coal ?mines?|gold ?mines?|gold (miners?|projects?|producers?|output|takeover|deposits?|price)|critical minerals|minerals|MRE|resource estimate|smelters?|BHP|Rio Tinto|Fortescue|Newmont|Northern Star|Pilbara Minerals|Lynas|Mineral Resources|Codelco|Glencore|Trafigura|Woodside|Santos|Chevron|LNG|offshore gas|gas field|oil and gas|Brent|OPEC)\b/i;
 /** Video games and their makers and consoles. "Games" alone is sport ("Commonwealth Games"). */
 const GAMING_TITLE =
   /\b(video ?games?|gaming|gamers?|PlayStation|PS5|Xbox|Nintendo|Switch 2|Steam Deck|Grand Theft Auto|GTA ?VI|Fortnite|Minecraft|Roblox|esports|game studio|game developers?)\b/i;
@@ -265,8 +265,10 @@ function pickSection(items: Item[], title = ""): Section {
   if ((share(SPORT_WORDS) >= 0.4 || sportOnly >= 0.5) && !sportWordOnly) return "sport";
   // Mining and gaming outlets' own reports keep their stories in their section, before the place rules: nearly every
   // mining story names a WA town (owner, 28 Nov 2026). A big one carried mostly by general news stays in its place.
-  for (const own of ["mining", "gaming"] as const) {
-    if (labelled.filter((l) => l.sections.length === 1 && l.sections[0] === own).length / items.length >= 0.5) return own;
+  // At exactly half, a headline must name the topic too: an oil site's Trump-Putin report beside SBS's is World.
+  for (const [own, words] of [["mining", MINING_TITLE], ["gaming", GAMING_TITLE]] as const) {
+    const ownShare = labelled.filter((l) => l.sections.length === 1 && l.sections[0] === own).length / items.length;
+    if (ownShare > 0.5 || (ownShare === 0.5 && (words.test(title) || items.some((i) => words.test(i.title))))) return own;
   }
   // A suburb or town right after "in", "at", "near" or "from" counts as its state too ("woman's death in Logan" is
   // Queensland). Anywhere else in a headline a town name is too often something else ("Beverly Hills penthouse").
@@ -284,8 +286,10 @@ function pickSection(items: Item[], title = ""): Section {
 
   const hinted = titleTopic(title);
   if (hinted) counts.set(hinted, (counts.get(hinted) ?? 0) + 1);
-  // Equal votes follow the title. Otherwise the newest report's feed would decide, which filed a rates story under Science.
-  let best: Section = hinted ?? labelled[0]?.sections[0] ?? "world";
+  // Equal votes follow the title. Otherwise the newest report's feed would decide, which filed a rates story under Science;
+  // not a mining or gaming outlet's feed, which the rule above has already had its say on.
+  const general = labelled.flatMap((l) => l.sections).find((s) => s !== "mining" && s !== "gaming");
+  let best: Section = hinted ?? general ?? labelled[0]?.sections[0] ?? "world";
   for (const s of SECTION_PRIORITY) if ((counts.get(s) ?? 0) > (counts.get(best) ?? 0)) best = s;
 
   if (isLocal(best) && items.length > 1) best = "australia";

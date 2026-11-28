@@ -28,6 +28,8 @@ export interface Pool {
   avoid?: string[];
   /** Only current-looking equipment (`MODERN_FROM`, `OLD_TECH_TITLE`). */
   modern?: boolean;
+  /** Product photos on a plain background are fine when they clearly show the subject (`PRODUCT_MARGIN`). */
+  products?: boolean;
 }
 
 interface Topic {
@@ -40,6 +42,7 @@ interface Topic {
   /** A headline with these words uses the topic's words in another sense, so they don't count for it. */
   unless?: RegExp;
   modern?: boolean;
+  products?: boolean;
   /** What its photos must look like less than `looks`, besides the usual (a mineral specimen among mines). */
   avoid?: string[];
 }
@@ -54,7 +57,7 @@ const OLD_EQUIPMENT = "an old beige computer from the 1980s or 1990s";
 
 function topicPool(t: Topic): Pool {
   const avoid = [...(t.building ? [] : NOT_A_BUILDING), ...(t.modern ? [OLD_EQUIPMENT] : []), ...(t.avoid ?? [])];
-  return { subject: t.subject, categories: t.categories, looks: t.looks, ...(avoid.length ? { avoid } : {}), ...(t.modern ? { modern: true } : {}) };
+  return { subject: t.subject, categories: t.categories, looks: t.looks, ...(avoid.length ? { avoid } : {}), ...(t.modern ? { modern: true } : {}), ...(t.products ? { products: true } : {}) };
 }
 
 /** Sport first: "Swans prepare for AFLW final" is a football story before it is a Sydney one. */
@@ -76,7 +79,7 @@ const TOPICS: Topic[] = [
   { subject: "Elections", words: /\b(elections?|by-elections?|polling (booths?|places?|day|stations?)|ballots?|voters?|how-to-vote|democracy sausages?|campaign trail)\b/i, categories: ["Polling stations in Australia", "Voting in Australia", "Democracy sausages", "Australian federal election, 2022"], looks: "a photo of a ballot box or a polling place" },
   { subject: "Artificial intelligence", words: /\b(AI|A\.I\.|[Aa]rtificial [Ii]ntelligence|[Cc]hatbots?|ChatGPT|OpenAI|Anthropic|[Mm]achine learning|Nvidia|[Ss]emiconductors?|[Cc]hipmakers?|[Dd]ata cent(re|er)s?)\b/, categories: ["Data centers", "Server rooms", "Supercomputers", "Integrated circuits"], looks: "a photo of computer servers, a data centre or computer chips", modern: true },
   { subject: "Technology", words: /\b(tech|technology|software|smartphones?|iPhone|Apple|Google|Microsoft|Meta|cyber ?(attack|security)|hackers?|hacked|data breach(es)?)\b/i, categories: ["Laptops", "Smartphones", "Computer programming"], looks: "a photo of a laptop, a smartphone or a computer", modern: true },
-  { subject: "Video games", words: /\b(video games?|gaming|gamers?|PlayStation|Xbox|Nintendo|Grand Theft Auto|GTA)\b/i, categories: ["PlayStation 5", "Nintendo Switch 2", "DualSense", "Gamescom 2025", "People playing video games"], looks: "a photo of a video game console, controller or people playing video games", modern: true, avoid: ["a close-up of a computer chip"] },
+  { subject: "Video games", words: /\b(video games?|gaming|gamers?|PlayStation|Xbox|Nintendo|Grand Theft Auto|GTA)\b/i, categories: ["PlayStation 5", "Nintendo Switch 2", "DualSense", "Gamescom 2025", "People playing video games", "Nintendo Switch OLED Model", "Xbox Series X", "Xbox Series S", "PlayStation 5 Pro", "Nintendo Switch Lite", "Nintendo Switch Pro Controller", "Gaming laptops", "Gamescom 2023"], looks: "a photo of a video game console, controller or people playing video games", modern: true, products: true, avoid: ["a close-up of a computer chip"] },
   { subject: "Space", words: /\b(NASA|SpaceX|rockets?|astronauts?|space station|ISS|satellites?|spacecraft|space (agency|industry|program|mission|flight|launch|podcast)|in space|outer space)\b/i, categories: ["Rocket launches"], looks: "a photo of a rocket launch" },
   { subject: "Astronomy", words: /\b(astronom(y|ers?|ical)|telescopes?|planets?|galax(y|ies)|black holes?|comets?|asteroids?|supernovae?|observator(y|ies)|neutron stars?|star system|solar system|moons?|lunar|(?<!Bruno )Mars|Martian|eclipses?|meteors?|meteorites?)\b/i, categories: ["Observatories in Australia", "Telescopes"], looks: "a photo of an observatory or a telescope", building: true },
   // "Shares" only with a market verb: "Princess shares her story" and "the lion's share" are not the market.
@@ -86,9 +89,11 @@ const TOPICS: Topic[] = [
   { subject: "Housing", words: /\b(housing|house prices?|property|rents?|renters|rental|mortgages?|home ?owners?|real estate|homelessness|homes)\b/i, categories: ["Houses in Australia"], looks: "a photo of houses", building: true },
   { subject: "Retail", words: /\b(retail(ers?)?|shoppers?|shopping|supermarkets?|Coles|Woolworths|Aldi|grocer(y|ies)|consumers?)\b/i, categories: ["Supermarket shelves", "Supermarkets in Australia"], looks: "a photo of a supermarket", building: true },
   { subject: "Work", words: /\b(jobs?|workers?|workplace|unemployment|wages?|unions?|industrial action|employ(ers?|ees?|ment)|workforce|side hustles?|gig (economy|work|workers?)|second jobs?)\b/i, categories: ["Construction workers"], looks: "a photo of people at work" },
-  { subject: "Mining", words: /\b(mining|miners?|mines?|iron ore|lithium|coal|BHP|Rio Tinto|Fortescue|critical minerals)\b/i, categories: ["Mining in Western Australia", "Gold mines in Western Australia", "Iron ore mines in Western Australia", "Mining in Australia", "Mines in Australia"], looks: "a photo of a mine or mining equipment", avoid: ["a close-up of a rock or mineral specimen", "a soil profile"] },
+  // Not "gold", "copper", "uranium" or "resources" alone: "gold medal", a "copper" (police officer), Iran's uranium,
+  // "human resources". Not "Vale" (the miner): it opens obituary headlines.
+  { subject: "Mining", words: /\b(mining|miners?|mines?|iron ore|lithium|coal|BHP|Rio Tinto|Fortescue|critical minerals|minerals|rare earths?|nickel|bauxite|alumina|zinc|cobalt|graphite|manganese|vanadium|tungsten|(gold|copper|uranium) (mines?|miners?|projects?|producers?|output|deposits?|discover(y|ies)|explorers?|price|prices|takeover|exports?|demand|supply)|(mineral|ore) (resources?|reserves?|deposits?)|resource (estimate|upgrade|update)|MRE|(mineral|minerals|lithium|junior|resources) explorers?|smelters?|tailings|drill(ing)? results|resources (sector|industry|giant|boom|company|companies|stocks)|Codelco|Glencore|Newmont|Barrick|Anglo American|Northern Star|South32|Lynas|Iluka|IGO|Pilbara Minerals|Mineral Resources|Evolution Mining|Trafigura)\b/i, categories: ["Mining in Western Australia", "Gold mines in Western Australia", "Iron ore mines in Western Australia", "Mining in Australia", "Mines in Australia"], looks: "a photo of a mine or mining equipment", avoid: ["a close-up of a rock or mineral specimen", "a soil profile"] },
   { subject: "Energy", words: /\b(energy|electricity|power (prices|bills?|grid|stations?|network)|renewables?|solar|wind farms?|batter(y|ies)|hydrogen|transmission lines?|blackouts?|nuclear (power|energy|plants?|reactors?))\b/i, categories: ["Electricity pylons", "Wind farms in Australia", "Solar panels"], looks: "a photo of power lines, wind turbines or solar panels" },
-  { subject: "Oil and gas", words: /\b(oil|petrol|fuel|OPEC|crude|LNG|gas (prices|supply|field|project))\b/i, categories: ["Oil platforms", "LNG carriers", "Oil refineries"], looks: "a photo of an oil refinery, an oil platform or a gas tanker ship" },
+  { subject: "Oil and gas", words: /\b(oil|petrol|fuel|OPEC|crude|LNG|gas (prices|supply|field|fields|project|projects|exporters?|reserves?|reservation|pipelines?|hub)|Brent|WTI|barrels?|refiner(y|ies)|petroleum|oilfields?|Aramco|Woodside|Santos|Chevron|ExxonMobil|Hormuz)\b/i, categories: ["Oil platforms", "LNG carriers", "Oil refineries"], looks: "a photo of an oil refinery, an oil platform or a gas tanker ship" },
   { subject: "Farming", words: /\b(farm(s|ers?|ing)?|agricultur(e|al)|ag|crops?|harvest|livestock|cattle|sheep|wheat|grain|dairy|graziers?|biosecurity)\b/i, categories: ["Agriculture in Australia", "Farms in Australia", "Wheat fields", "Cattle in Australia", "Sheep in Australia", "Tractors in Australia", "Combine harvesters"], looks: "a photo of farmland, crops or livestock" },
   { subject: "Climate", words: /\b(climate|emissions|carbon|net zero|global warming|COP\d*)\b/i, categories: ["Photovoltaic power stations", "Wind turbines in Australia", "Wind farms in Australia"], looks: "a photo of solar panels or wind turbines" },
   { subject: "Earthquake", words: /\b(earthquakes?|quakes?|tremors?|seismic|aftershocks?|tsunamis?)\b/i, categories: ["Seismometers", "Seismographs"], looks: "a photo of a seismometer or a seismograph" },
@@ -252,6 +257,12 @@ export function abroadAll(lines: string[]): string[] {
 }
 const parliamentPool = (p: { subject: string; categories: string[] }): Pool => ({ ...p, looks: "a photo of a parliament building" });
 
+/**
+ * A section's own topics: tried before the story's other topics, and the first is its fallback when no headline word
+ * names one (owner, 28 Nov 2026: a gaming story named only its game; a mining one "Barkly" and "MRE").
+ */
+const SECTION_TOPICS: Partial<Record<string, string[]>> = { mining: ["Mining", "Oil and gas"], gaming: ["Video games"] };
+
 /** Every topic, parliament, court and home pool: built once into `POOL_FILE` by `npm run build-pools`. */
 export function fixedPools(): Pool[] {
   return [
@@ -320,14 +331,19 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
   const courtWords = medicalTrial(story) ? COURT_WORDS_NOT_TRIAL : COURT_WORDS;
   const court = region && COURTS[region] && (crime || lines.some((l) => courtWords.test(l))) ? courtPool(COURTS[region]!) : null;
   const violent = crime && (violentDeath(story) || lines.some((l) => VIOLENT.test(l)));
+  const own = SECTION_TOPICS[story.section] ?? [];
   const topics = topicsOf(story)
     .filter((t) => (!violent || !NOT_FOR_VIOLENCE.has(t.subject)) && !(abroad && AUSTRALIAN_ONLY.has(t.subject)))
+    .sort((a, b) => Number(own.includes(b.subject)) - Number(own.includes(a.subject)))
     .map(topicPool);
+  // Its section's photos when no headline word names them: "Stranger than Heaven" names no console.
+  const sectionTopic = own.length && !topics.some((t) => own.includes(t.subject)) ? TOPICS.find((t) => t.subject === own[0]) : undefined;
   const home = lines.some((l) => NATIONAL.test(l)) && !places.length ? "AU" : region;
   const pools: Pool[] = [
     ...(politics ? [politics] : []),
     ...(court ? [court] : []),
     ...(crime ? [] : topics),
+    ...(sectionTopic && !crime ? [topicPool(sectionTopic)] : []),
     ...places.filter((e) => !isBroad(e)).map(placePool),
     ...(crime && !violent ? topics : []),
     ...places.filter((e) => isBroad(e)).map(placePool),
@@ -503,6 +519,11 @@ const LOOKS = 0.24;
 const PHOTOGRAPH = "a photograph";
 const DRAWING = "a diagram, chart or drawing on a white background";
 const DRAWN = -0.012;
+/**
+ * A console or controller photographed on white reads a little like a drawing (28 Nov 2026: DualSense Edge -0.019),
+ * yet matches its subject far better: 0.066 above "a drawing". The picture model still refuses real drawings.
+ */
+const PRODUCT_MARGIN = 0.05;
 
 /**
  * CLIP sees the pool's topic or place in the photo more than a portrait, a map, text, an old photograph or what the
@@ -510,14 +531,14 @@ const DRAWN = -0.012;
  */
 export async function showsPool(photo: Photo, pool: Pool, cache: ImageCache): Promise<boolean> {
   const avoid = [...NOT_IT, ...(pool.avoid ?? [])];
-  const key = `poolok5:${pool.looks}|${(pool.avoid ?? []).join(",")}|${photo.src}`;
+  const key = `poolok5:${pool.looks}|${(pool.avoid ?? []).join(",")}${pool.products ? "|products" : ""}|${photo.src}`;
   const known = cache.get<boolean>(key);
   if (known !== undefined) return known;
   const scores = await Promise.all([pool.looks, ...avoid].map((label) => photoScores(label, [photo.src])));
   if (scores.some((s) => s?.[0] == null)) return false;
   const [it, ...others] = scores.map((s) => s![0]!);
   const [photograph, drawing] = await Promise.all([PHOTOGRAPH, DRAWING].map((label) => photoScores(label, [photo.src])));
-  const real = (photograph?.[0] ?? 0) - (drawing?.[0] ?? 0) >= DRAWN;
+  const real = (photograph?.[0] ?? 0) - (drawing?.[0] ?? 0) >= DRAWN || (pool.products === true && it! - (drawing?.[0] ?? 0) >= PRODUCT_MARGIN);
   const yes = real && it! >= LOOKS && others.every((o) => it! > o);
   cache.set(key, yes);
   return yes;

@@ -51,10 +51,10 @@ export function renderWeather(forecasts: Forecast[] | null, updated: Date): stri
   const root = "../";
   const cities = forecasts
     ? forecasts.map((f) => `<section class="wx wx-city" id="${f.city.id}" aria-labelledby="h-${f.city.id}"><h2 id="h-${f.city.id}">${esc(f.city.name)} <span class="wx-state">${f.city.state}</span></h2>${days(f, true, false)}</section>`).join("")
-    : `<p class="callout">The forecast couldn't be loaded for this edition. It will be back next hour.</p>`;
+    : `<p class="callout">The forecast couldn't be loaded for this edition. It will be back next edition.</p>`;
   const body = `<article class="weather">
 <h1>7-day weather</h1>
-<p class="note">Highs and lows in °C, with the chance of rain when it is 10% or more. Updated every hour.</p>
+<p class="note">Highs and lows in °C, with the chance of rain when it is 10% or more. Updated with every edition.</p>
 ${cities}
 <p class="wx-credit">${WEATHER_CREDIT}</p>
 </article>`;
@@ -66,13 +66,14 @@ export function quizBox(quiz: Quiz | null, root: string): string {
   if (!quiz) return "";
   const topics = [...new Set(quiz.questions.map((q) => q.category))].slice(0, 3);
   const chips = topics.map((topic) => `<li>${esc(topic)}</li>`).join("");
-  return `<div class="fact fact-quiz">
-<p class="fact-label">Daily quiz</p>
-<p class="quiz-mark" aria-hidden="true">10</p>
+  return `<div class="fact fact-art fact-quiz">
+<div class="fact-head"><p class="fact-label">Daily quiz</p><p class="quiz-mark" aria-hidden="true">10</p></div>
+<div class="fact-body">
 <p class="fact-title">You can do it.</p>
 <ul class="quiz-topics">${chips}</ul>
 <p class="fact-text">Ten questions, new at midnight Perth time. Your score stays on this device.</p>
 <p class="quiz-play"><a class="quiz-go" href="${root}quiz/">Play today's quiz</a></p>
+</div>
 </div>`;
 }
 
@@ -100,7 +101,7 @@ export function renderQuiz(quiz: Quiz | null, updated: Date): string {
 </li>`,
         )
         .join("")}</ol>`
-    : `<p class="callout">Today's quiz couldn't be loaded. Try again next hour.</p>`;
+    : `<p class="callout">Today's quiz couldn't be loaded. Try again after the next edition.</p>`;
   const body = `<article class="quiz-page">
 ${questions}
 <p class="wx-credit">${QUIZ_CREDIT}</p>

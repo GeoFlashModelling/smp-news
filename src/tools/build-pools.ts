@@ -18,8 +18,8 @@ import type { Photo } from "../images/wikimedia.js";
 
 /** A busy topic's stories each hold a file while they run: 26 data-centre photos ran out on 22 Nov 2026. */
 const KEEP = 60;
-/** Files listed per pool before CLIP looks: about half are kept. */
-const LISTED = 160;
+/** Files listed per pool before CLIP looks: about half are kept (Video games, with many small categories, a third). */
+const LISTED = 240;
 const BATCH = 8;
 const CACHE_FILE = ".cache/build-pools-cache.json";
 const GALLERY = ".cache/photo-pools.html";

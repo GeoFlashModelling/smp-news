@@ -15,8 +15,17 @@ import type { EditionRecord } from "../src/lib/history.js";
 const SITE = "https://thesmpnews.com/";
 const REPO = "GeoFlashModelling/smp-news";
 const DAY_MS = 86_400_000;
-/** The scheduler runs an edition every daytime hour (6 am to 11 pm Sydney) plus one overnight: 19 a day. */
+/**
+ * On weekdays the scheduler runs an edition every daytime hour (6 am to 11 pm Sydney) plus one overnight: 19 a day.
+ * On Saturday and Sunday (Perth time) it runs three (WEEKEND_RUNS in scheduler/worker.js).
+ */
 const EXPECTED_RUNS = 19;
+const EXPECTED_WEEKEND_RUNS = 3;
+
+function perthWeekend(date: Date): boolean {
+  const day = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Perth", weekday: "short" }).format(date);
+  return day === "Sat" || day === "Sun";
+}
 const RUN_LIMIT_MIN = 30;
 /** Google's free requests a day per model, as published for the free tier. */
 const FREE_PER_DAY = (model: string) => (model.includes("flash-lite") ? 500 : model.includes("flash") ? 20 : 0);
@@ -248,17 +257,20 @@ async function nightlyEmail(all: EditionRecord[], now: Date): Promise<void> {
   // Editions
   const finished = runList.filter((r) => r.status === "completed");
   const failedRuns = finished.filter((r) => r.conclusion !== "success" && r.conclusion !== "cancelled" && r.conclusion !== "skipped");
-  const scheduled = runList.filter((r) => r.event === "workflow_dispatch" || r.event === "schedule");
+  // The Worker's runs only: GitHub's backup timer (event "schedule") mostly stops itself when an edition ran recently.
+  const scheduled = runList.filter((r) => r.event === "workflow_dispatch");
+  const weekend = perthWeekend(now);
+  const expected = weekend ? EXPECTED_WEEKEND_RUNS : EXPECTED_RUNS;
   const durations = finished.filter((r) => r.conclusion === "success").map((r) => Date.parse(r.updated_at) - Date.parse(r.run_started_at));
   const longest = Math.max(0, ...durations);
   if (failedRuns.length) attention.push(`${failedRuns.length} edition run(s) failed: ${failedRuns.map((r) => r.html_url).join(" ")}`);
-  if (scheduled.length < EXPECTED_RUNS - 3) attention.push(`Only ${scheduled.length} scheduled editions ran (about ${EXPECTED_RUNS} expected): check the Cloudflare scheduler.`);
+  if (scheduled.length < expected - (weekend ? 1 : 3)) attention.push(`Only ${scheduled.length} scheduled editions ran (about ${expected} expected): check the Cloudflare scheduler.`);
   if (longest > 20 * 60_000) attention.push(`The slowest edition took ${minutes(longest)}; GitHub stops a run at ${RUN_LIMIT_MIN} min.`);
 
   // Live site
   const ageMin = front.editionAt ? (now.getTime() - Date.parse(front.editionAt)) / 60_000 : Infinity;
   if (!front.ok) attention.push(`The front page answered HTTP ${front.status}.`);
-  if (ageMin > 120) attention.push(`The live edition is ${Number.isFinite(ageMin) ? `${Math.round(ageMin)} minutes` : "of unknown"} old.`);
+  if (ageMin > (weekend ? 7 * 60 : 120)) attention.push(`The live edition is ${Number.isFinite(ageMin) ? `${Math.round(ageMin)} minutes` : "of unknown"} old.`);
   if (front.sharedPhotos.length) attention.push(`Photos shown on more than one front-page story: ${front.sharedPhotos.join("; ")}.`);
   if (front.artwork) attention.push(`${front.artwork} front-page card(s) show section artwork instead of a photo.`);
   if (front.topWithoutSummary) attention.push(`${front.topWithoutSummary} of the top ${front.topChecked} stories have no written summary.`);
@@ -275,7 +287,7 @@ async function nightlyEmail(all: EditionRecord[], now: Date): Promise<void> {
   const lines: string[] = [];
   lines.push(
     ...section("Editions (last 24 hours)", [
-      `${finished.length - failedRuns.length} succeeded, ${failedRuns.length} failed, ${runList.length - finished.length} still running (${scheduled.length} from the scheduler, about ${EXPECTED_RUNS} expected)`,
+      `${finished.length - failedRuns.length} succeeded, ${failedRuns.length} failed, ${runList.length - finished.length} still running (${scheduled.length} from the scheduler, about ${expected} expected)`,
       durations.length ? `Typical run ${minutes(durations.sort((a, b) => a - b)[Math.floor(durations.length / 2)]!)}, slowest ${minutes(longest)} (limit ${RUN_LIMIT_MIN} min)` : "No finished runs",
       ...(last ? [`Stages last run: feeds ${minutes(last.stageMs.feeds)}, summaries ${minutes(last.stageMs.summaries)}, photos ${minutes(last.stageMs.photos)}, site ${minutes(last.stageMs.site)}`] : []),
     ]),

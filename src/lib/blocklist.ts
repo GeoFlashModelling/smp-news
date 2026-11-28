@@ -26,7 +26,7 @@ const SPONSORED = /\/(sponsored|sponsored-content|partner-content|advertorial)\/
  * on 28 Nov 2026. Only for gaming feeds: "guide" and "locations" are news words elsewhere.
  */
 const GAME_GUIDE =
-  /\b(walkthrough|guides?|tier list|cheats?|all [\w\s'’:-]{1,60} locations|where to (find|get|buy)|how to (get|unlock|beat|find|complete|farm|solve|start|play|fix|catch|craft|build)|best (builds?|loadouts?|settings|classes|weapons|decks?)|codes? \((\w+ )?20\d\d\)|codes? for \w+ 20\d\d|answers? (today|for)|ending explained)\b|^site news\b/i;
+  /\b(walkthrough|guides?|tier list|cheats?|all [\w\s'’:-]{1,60} locations|where to (find|get|buy)|how to (get|unlock|beat|find|complete|farm|solve|start|play|fix|catch|craft|build|steal|earn|defeat|evolve|upgrade|access|change|reset|use|make|join|romance|recruit|level up)|best (builds?|loadouts?|settings|classes|weapons|decks?)|codes? \((\w+ )?20\d\d\)|codes? for \w+ 20\d\d|answers? (today|for)|ending explained)\b|^site news\b/i;
 
 /** Shopping posts (discounts, gift guides, coupon codes), puzzles, players' guides and paid content that feeds mix in with news. */
 function isNotNews(item: Item): boolean {

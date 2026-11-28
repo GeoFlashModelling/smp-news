@@ -130,6 +130,13 @@ await check("a story with no photo of its own takes its topic, then its place; a
   assert.equal(nowhere.at(-1)?.subject, "Justice");
   const vote = ladderPools(story(["Victorian election campaign enters final week before polling day"], "local-vic"), [], false);
   assert.equal(vote[0]?.subject, "Parliament House, Melbourne");
+  // A Mining or Gaming story tries its own section's photos first, and has them even when no word names them.
+  assert.equal(ladderPools(story(["PLS set to reclaim ASX's most shorted crown from Genesis Minerals after $5.7b deal quirk"], "mining"), [], false)[0]?.subject, "Mining");
+  assert.equal(ladderPools(story(["Codelco commercial chief said to join Trafigura"], "mining"), [], false)[0]?.subject, "Mining");
+  assert.equal(ladderPools(story(["Brent Heads for 1st Weekly Gain in 5 Weeks"], "mining"), [], false)[0]?.subject, "Oil and gas");
+  assert.equal(ladderPools(story(["Stranger Than Heaven Controls Are \"Common Sense,\" Dev Says"], "gaming"), [], false)[0]?.subject, "Video games");
+  assert.ok(!topicsOf(story(["Vale Graham Kennedy, the king of Australian television"], "australia")).some((t) => t.subject === "Mining"));
+  assert.ok(!topicsOf(story(["Iran says it will keep enriching uranium"], "world")).some((t) => t.subject === "Mining"));
   // Rules found on the live front page, 21 Nov 2026.
   assert.equal(first(["SA Health worker found to have snooped on records of 503 patients"], "australia"), "Health");
   assert.equal(first(["Australia defeats England in record T20I run chase"], "sport"), "Cricket");
@@ -266,6 +273,10 @@ await check("a Victorian home in London, a recall in NZ and a football report ar
   assert.equal(filed(mine("mining-com-au", ["mining"], "Northern Star lifts Kalgoorlie output"), mine("small-caps", ["mining"], "Northern Star output up at Kalgoorlie Super Pit"), mine("the-west", ["local-wa", "australia"], "Kalgoorlie Super Pit output climbs")), "mining");
   assert.equal(filed(mine("perthnow", ["local-wa"], "Kalgoorlie Super Pit worker hurt"), mine("the-west", ["local-wa"], "Worker injured at Kalgoorlie mine"), mine("mining-com-au", ["mining"], "Super Pit worker injured")), "local-wa");
   assert.equal(filed(mine("vgc", ["gaming"], "Nintendo announces Switch 2 price cut"), mine("abc", ["australia", "world", "politics", "sport"], "Nintendo cuts Switch 2 price")), "gaming");
+  // At exactly half, the mining or gaming outlet's report needs the topic in a headline (28 Nov 2026 edition).
+  assert.notEqual(filed(mine("oilprice", ["mining"], "Trump Urges Putin to End Aggression as Europe Braces for U.S. Military Cuts"), mine("sbs", ["world"], "Trump says he told Putin to 'pull back' from military aggression against Europe")), "mining");
+  assert.notEqual(filed(mine("gamesradar", ["gaming"], "Sebastian Stan says Thunderbolts \"felt like a success\" despite the box office"), mine("community-news-wa", ["entertainment"], "Thunderbolts was a success despite box office flop, says Sebastian Stan")), "gaming");
+  assert.equal(filed(mine("mining-weekly", ["mining"], "Australian rare earths explorer Barkly delivers five-fold increase in inferred MRE"), mine("smh", ["australia"], "Barkly unveils five-fold NT rare earths resource jump")), "mining");
   assert.equal(filed(item("abc", ["local-act"], "Bystanders pull driver from burning car in Canberra", "Police praised the bystanders in Australia's capital.", "/news/c")), "local-act");
   assert.equal(
     filed(

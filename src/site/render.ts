@@ -164,8 +164,8 @@ function factsStrip(facts: Facts, quiz: Quiz | null): string {
   const day = facts.onThisDay;
   const chuckle = facts.chuckle;
   const boxes =
-    (day ? `<div class="fact fact-day"><p class="fact-label">On this day</p><p class="fact-year">${day.year}</p><p class="fact-text">${esc(day.text)}</p>${credit(day)}</div>` : "") +
-    (chuckle ? `<div class="fact fact-fun"><p class="fact-label">The Daily Chuckle</p><p class="fact-chuckle">${esc(chuckle)}</p><p class="fact-credit">A Chuck Norris fact · a new one each day</p></div>` : "") +
+    (day ? `<div class="fact fact-art fact-day"><div class="fact-head"><p class="fact-label">On this day</p><p class="fact-year">${day.year}</p></div><div class="fact-body"><p class="fact-text">${esc(day.text)}</p>${credit(day)}</div></div>` : "") +
+    (chuckle ? `<div class="fact fact-art fact-fun"><div class="fact-head"><p class="fact-label">The Daily Chuckle</p></div><div class="fact-body"><p class="fact-chuckle">${esc(chuckle)}</p><p class="fact-credit">A Chuck Norris fact · a new one each day</p></div></div>` : "") +
     quizBox(quiz, "");
   return boxes ? `<section class="facts" aria-label="Facts">${boxes}</section>` : "";
 }
@@ -341,7 +341,7 @@ export function renderAbout(sources: Source[], updated: Date): string {
   const body = `<article class="prose">
 <h1>How this works</h1>
 <p>${SITE_NAME} collects headlines from ${enabled.length} news outlets, groups reports about the same event, and shows how outlets from across the political spectrum covered it. It is made in Australia, is free, and has no ads and no tracking.</p>
-<p>The site is rebuilt every hour during the day. Between midnight and 6 am (Sydney time) it is rebuilt once, at about 4 am, because little changes overnight.</p>
+<p>On weekdays the site is rebuilt every hour during the day. Between midnight and 6 am (Sydney time) it is rebuilt once, at about 4 am, because little changes overnight. On Saturdays and Sundays it is rebuilt three times a day, at about 6:45 am, 12:45 pm and 5:45 pm Perth time.</p>
 <h2>The front page</h2>
 <ul>
 <li><strong>Top stories:</strong> the events leading on major Australian news sites right now and covered by the most independent outlets, with fresher news ranked higher. Two places go to local stories. The last top story, marked "And finally", is chosen to end on a lighter note.</li>

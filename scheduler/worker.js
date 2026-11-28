@@ -18,6 +18,12 @@ const WORKFLOWS = "https://api.github.com/repos/GeoFlashModelling/smp-news/actio
  */
 const NIGHT_HOURS = new Set([0, 1, 2, 3, 4, 5]);
 const NIGHT_RUN = 3;
+/**
+ * Saturday and Sunday in Perth: three editions a day, saving AI requests and paid spend (owner, 28 Nov 2026).
+ * Perth hours, at :47: breakfast (9:47 am Sydney in summer), lunch, and early evening (8:47 pm Sydney in summer).
+ * The overnight run is left out too. scripts/report.ts expects three on these days.
+ */
+const WEEKEND_RUNS = new Set([6, 12, 17]);
 /** 13:30 UTC: 9:30 pm in Perth, where the owner is. Must match wrangler.toml. */
 const REPORT_CRON = "30 13 * * *";
 const REPORT_FROM = "reports@thesmpnews.com";
@@ -27,6 +33,20 @@ const MAX_REPORT_BYTES = 100_000;
 
 function sydneyHour(date) {
   return Number(new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", hour: "numeric", hourCycle: "h23" }).format(date));
+}
+
+/** The weekday ("Sat") and hour in Perth. */
+function perthClock(date) {
+  const parts = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Perth", weekday: "short", hour: "numeric", hourCycle: "h23" }).formatToParts(date);
+  return { day: parts.find((p) => p.type === "weekday").value, hour: Number(parts.find((p) => p.type === "hour").value) };
+}
+
+/** Whether the hourly trigger at this time should start an edition. */
+function editionDue(date) {
+  const perth = perthClock(date);
+  if (perth.day === "Sat" || perth.day === "Sun") return WEEKEND_RUNS.has(perth.hour);
+  const hour = sydneyHour(date);
+  return !NIGHT_HOURS.has(hour) || hour === NIGHT_RUN;
 }
 
 async function dispatch(env, workflow) {
@@ -77,8 +97,7 @@ function sameToken(given, expected) {
 export default {
   async scheduled(event, env) {
     if (event.cron === REPORT_CRON) return dispatch(env, "report.yml");
-    const hour = sydneyHour(new Date(event.scheduledTime));
-    if (NIGHT_HOURS.has(hour) && hour !== NIGHT_RUN) return;
+    if (!editionDue(new Date(event.scheduledTime))) return;
     return dispatch(env, "edition.yml");
   },
 

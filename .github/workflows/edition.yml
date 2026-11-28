@@ -25,7 +25,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub's own timer is only a backup for the Worker: it stops here when an edition succeeded recently (2 hours on
+  # weekdays; 14 at weekends, when the Worker runs just three a day), so it doesn't add editions and AI spend.
+  gate:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          hours=2
+          [ "$(TZ=Australia/Perth date +%u)" -ge 6 ] && hours=14
+          # Runs the Worker or a push started; a backup run that stopped here also counts as "success".
+          last=$(gh api "repos/$REPO/actions/workflows/edition.yml/runs?status=success&per_page=30" --jq '[.workflow_runs[] | select(.event != "schedule")][0].run_started_at // ""' || true)
+          age=999999
+          [ -n "$last" ] && age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+          if [ "$age" -lt $(( hours * 3600 )) ]; then
+            echo "An edition succeeded $(( age / 60 )) minutes ago; the backup isn't needed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
   stories:
+    needs: gate
+    if: ${{ !cancelled() && (needs.gate.result == 'skipped' || needs.gate.outputs.run == 'true') }}
     runs-on: ubuntu-24.04
     # Summaries stop at 8 minutes; this is the backstop.
     timeout-minutes: 15
@@ -204,7 +235,8 @@ jobs:
   build:
     needs: [stories, pictures]
     # Runs even when a stage before it failed, so the owner's email says so; with no stories it fails and deploys nothing.
-    if: always()
+    # Not when the backup timer stopped at the gate.
+    if: always() && needs.stories.result != 'skipped'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
