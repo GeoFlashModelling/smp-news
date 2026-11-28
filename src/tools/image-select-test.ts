@@ -141,7 +141,9 @@ await check("a story with no photo of its own takes its topic, then its place; a
   const nowhere = ladderPools(story(["Man charged over woman's death"], "australia"), [], true);
   assert.equal(nowhere.at(-1)?.subject, "Justice");
   const vote = ladderPools(story(["Victorian election campaign enters final week before polling day"], "local-vic"), [], false);
-  assert.equal(vote[0]?.subject, "Parliament House, Melbourne");
+  assert.deepEqual(vote.slice(0, 2).map((p) => p.subject), ["Elections", "Parliament House, Melbourne"]);
+  const house = ladderPools(story(["Victorian election campaign enters final week before polling day"], "politics"), [], false);
+  assert.equal(house[0]?.subject, "Parliament House, Melbourne");
   // A Mining or Gaming story tries its own section's photos first, and has them even when no word names them.
   assert.equal(ladderPools(story(["PLS set to reclaim ASX's most shorted crown from Genesis Minerals after $5.7b deal quirk"], "mining"), [], false)[0]?.subject, "Mining");
   assert.equal(ladderPools(story(["Codelco commercial chief said to join Trafigura"], "mining"), [], false)[0]?.subject, "Mining");
@@ -371,8 +373,25 @@ await check("a story abroad ends with every country it names, the most named fir
   assert.equal(bahrain.at(-1), "United States", bahrain.join(", "));
   assert.ok(bahrain.includes("Tehran"), bahrain.join(", "));
   const mexico = ladderPools(reports(["Mexico captures top drug lord 'El Chapo Isidro'"]), [], true).map((p) => p.subject);
-  assert.deepEqual(mexico.slice(-2), ["Justice", "Mexico City"]);
+  assert.deepEqual(mexico.slice(-2), ["Mexico City", "Justice"]);
   assert.deepEqual(abroadAll(["New Mexico wildfire spreads"]).includes("Mexico"), false);
+});
+
+await check("owner's review, 28 Nov 2026: a place before a topic abroad, and no classroom or hospital for hard news", () => {
+  const order = (titles: string[], crime = false) => ladderPools(reports(titles), [], crime).map((p) => p.subject);
+  assert.deepEqual(abroadAll(["US military repelled drones at UK airbase this month: Report"]), ["United Kingdom", "United States"]);
+  const gaza = order(["Israeli strike kills two Doctors Without Borders staff in Gaza", "Doctors Without Borders 'outraged' over Israeli strike on Gaza clinic"]);
+  assert.equal(gaza[0], "Gaza Strip", gaza.join(", "));
+  assert.ok(!gaza.includes("Health"), gaza.join(", "));
+  const kabul = order(["Afghanistan school explosion kills 7 pupils, over 90 injured"]);
+  assert.equal(kabul[0], "Kabul", kabul.join(", "));
+  assert.ok(!kabul.includes("Education"), kabul.join(", "));
+  const camp = order(["Police investigate allegations a school camp staffer inappropriately touched students"], true);
+  assert.ok(!camp.includes("Education") && camp.at(-1) === "Justice", camp.join(", "));
+  const cricket = order(["Cricket: England win the Ashes Test in London"]);
+  assert.ok(cricket.indexOf("Cricket") < cricket.indexOf("London"), cricket.join(", "));
+  const nurses = order(["Nurses strike for better pay at Melbourne hospitals"]);
+  assert.equal(nurses[0], "Health", nurses.join(", "));
 });
 
 await check("a story abroad with no other pool shows its one country, the Gaza Strip when it names Gaza", () => {
@@ -508,7 +527,7 @@ await check("each animal has its own pool; police fines, side hustles and motors
   assert.ok(subjects(["Third penguin death in a week deepens concern of bird flu"]).includes("Birds"));
   assert.ok(subjects(["Fishing ban extended along Gold Coast"]).includes("Fish and fishing"));
   assert.equal(subjects(["Endangered species list grows by 40 animals"])[0], "Wildlife");
-  assert.ok(subjects(["'Picking up anything': Aussies turning to unusual side hustles amid financial squeeze"]).includes("Work"));
+  assert.ok(!subjects(["Hair dye that turns your head into a brain-computer interface, the work of a new study"]).includes("Work"));
   assert.ok(subjects(["Competitor killed, another injured in Whanganui motorsport crash"]).includes("Motor racing"));
   const racer = reports(["Competitor killed, another injured in Whanganui motorsport crash", "Whanganui hill climb crash: Competitor dies, another seriously injured"]);
   assert.ok(isDeathStory(racer));

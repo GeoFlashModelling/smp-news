@@ -56,7 +56,7 @@ const LOGO_WIDTH = 200;
 /** Photos of one related pool CLIP looks at for a story before it tries the next pool. */
 const POOL_CHECKS = 4;
 /** Raise when the choosing changes: an earlier "none" then no longer holds a story back. */
-const PICKER = 7;
+const PICKER = 8;
 /** Stories worked on at once: one waits for Commons or Wikipedia while the model reads the other. */
 const IN_FLIGHT = 2;
 
@@ -309,7 +309,9 @@ export async function selectPhotos(
       const held = lib.holding[story.id];
       // Owner, 21 Nov 2026: a photo, once found, stays while the story runs, so only new stories search. A front-page
       // story showing a related photo, police vehicle or logo tries once more for a real photo when it gains reports.
-      const grew = held !== undefined && heldGrew(held, story);
+      // Owner, 28 Nov 2026: a vague photo must not stick for the story's life, so a front-page story tries again for a
+      // real one every few hours too (the model's "none" is not asked again sooner anyway).
+      const grew = held !== undefined && (heldGrew(held, story) || (held.photo.standIn === true && now.getTime() - Date.parse(held.at) >= RETRY_NO_PICK_MS));
       // A related photo from a pool the story no longer reaches (a rule changed: "Premier League" is not politics) goes.
       // So does one its saved pool no longer offers (pruned, or named for an event).
       const heldPool = held?.photo.related === true ? ladderPools(story, await storyEntities(story, cache), isCrimeStory(story, legal)).find((p) => p.subject === held.subject) : undefined;

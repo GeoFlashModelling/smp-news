@@ -113,7 +113,7 @@ const SEARCH_SCHEMA = { type: "object", properties: { searches: { type: "array",
 
 /** Three or four short searches for a photo that would suit the story, best first; null when the model is unavailable. */
 export async function pictureSearches(model: PictureModel, text: string): Promise<string[] | null> {
-  const prompt = `Give 3 short photo searches (1-4 words) for this news story, best first: a named place, building, venue, team or organisation in the story, else an everyday thing it is about ("police car", "cricket stadium", "data centre"). Never a person's name, a victim, a crime scene or a logo.
+  const prompt = `Give 3 short photo searches (1-4 words) for this news story, best first: a named place, building, venue, team or organisation in the story, else an everyday thing it is about ("police car", "cricket stadium", "data centre"). The last search is always plain everyday words with no names, for what a photo of the story would show ("hair dye", "military drone", "city skyline"): a product or brand name alone often finds nothing. Never a person's name, a victim, a crime scene or a logo.
 Story:
 ${text}
 JSON: {"searches": ["...", "...", "..."]}`;

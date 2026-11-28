@@ -6,6 +6,8 @@
  *
  *   npm run build-pools                   every pool (needs Ollama running with the picture model)
  *   npm run build-pools -- Cricket        only the pools whose subject is given (others are kept as they are)
+ *   npm run build-pools -- --add "Gaza Strip" "File name.jpg"…     add photos by hand (only free files), no rebuild
+ *   npm run build-pools -- --remove "Gaza Strip" "File name.jpg"…  remove photos by hand
  *   npm run build-pools -- --look [subj]  only check the saved pools' photos again, without listing Commons: drops
  *                                         those the picture model or the title filters refuse (about 2 s a photo)
  */
@@ -14,7 +16,8 @@ import { fixedPools, POOL_FILE, poolKey, poolPhotos, showsPool, unfitTitle, type
 import { ImageCache } from "../images/cache.js";
 import { clipStats } from "../images/clip.js";
 import { showsPoolSubject } from "../images/ollama.js";
-import type { Photo } from "../images/wikimedia.js";
+import { findFiles, type Photo } from "../images/wikimedia.js";
+import { fileKey } from "../images/library.js";
 
 /** A busy topic's stories each hold a file while they run: 26 data-centre photos ran out on 22 Nov 2026. */
 const KEEP = 60;
@@ -45,6 +48,38 @@ async function looksFit(pool: Pool, photo: Photo, cache: ImageCache): Promise<bo
   return verdict;
 }
 
+/**
+ * Owner, 28 Nov 2026: a review adds or removes a couple of photos by hand rather than rebuilding a pool. A file is
+ * added only when Commons lists it as free; nothing else is checked, as the owner has looked at it.
+ */
+async function addOrRemove(mode: string, subject: string | undefined, files: string[], all: Pool[], pools: Record<string, Photo[]>, cache: ImageCache): Promise<void> {
+  const pool = all.find((p) => p.subject === subject);
+  if (!pool || !files.length) throw new Error(`Usage: npm run build-pools -- ${mode} "<pool subject>" "<Commons file name>"…  (subjects: ${all.map((p) => p.subject).join(", ")})`);
+  const key = poolKey(pool);
+  const names = files.map((f) => f.replace(/^File:/, "").replace(/_/g, " ").trim());
+  const before = pools[key] ?? [];
+  if (mode === "--remove") {
+    const gone = new Set(names.map((n) => n.replace(/\.\w+$/, "")));
+    pools[key] = before.filter((p) => !gone.has(p.title ?? ""));
+    console.log(`${pool.subject}: removed ${before.length - pools[key]!.length}, ${pools[key]!.length} left.`);
+    return;
+  }
+  const found = await findFiles(new Map(names.map((n) => [n, pool.subject])), cache);
+  const added: Photo[] = [];
+  for (const name of names) {
+    const photo = found.get(name);
+    if (!photo) {
+      console.log(`Not added (not found, or not free to use): ${name}`);
+      continue;
+    }
+    if (before.some((p) => fileKey(p.src) === fileKey(photo.src))) continue;
+    added.push({ ...photo, subject: pool.subject, title: name.replace(/\.\w+$/, ""), standIn: true, related: true });
+  }
+  pools[key] = [...before, ...added];
+  await cache.save();
+  console.log(`${pool.subject}: added ${added.length}, ${pools[key]!.length} in all.`);
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const lookOnly = args.includes("--look");
@@ -58,6 +93,11 @@ async function main(): Promise<void> {
   }
   const all = fixedPools();
   const save = () => writeFile(POOL_FILE, JSON.stringify({ built: new Date().toISOString(), pools }, null, 1) + "\n");
+  if (args[0] === "--add" || args[0] === "--remove") {
+    await addOrRemove(args[0], args[1], args.slice(2), all, pools, cache);
+    await save();
+    return;
+  }
   for (const pool of all) {
     const key = poolKey(pool);
     if (only.size && !only.has(pool.subject)) continue;

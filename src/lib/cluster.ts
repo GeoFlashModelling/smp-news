@@ -193,6 +193,7 @@ const COUNTRIES: [string, RegExp][] = [
   ["Poland", /\b(Poland|Polish|Warsaw|Krak[oó]w)\b/],
   ["Philippines", /\b(Philippines|Filipino|Manila)\b/],
   ["Papua New Guinea", /\b(Papua New Guinea|PNG|Port Moresby)\b/],
+  ["Afghanistan", /\b(Afghanistan|Afghan|Kabul|Kandahar|Taliban)\b/],
 ];
 
 /**

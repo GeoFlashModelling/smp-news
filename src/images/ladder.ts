@@ -89,7 +89,6 @@ const TOPICS: Topic[] = [
   { subject: "Economy", words: /\b(interest rates?|Reserve Bank|RBA|inflation|economy|economic|recession|GDP|cost of living|financial (squeeze|stress|hardship)|Treasurer|tax(es)?|budget|banks?)\b/i, categories: ["Money", "Australian dollar", "Banknotes of Australia", "Coins of Australia", "Reserve Bank of Australia", "Wallets", "Credit cards", "Bank branches in Australia"], looks: "a photo of money, a wallet, a bank card or a bank" },
   { subject: "Housing", words: /\b(housing|house prices?|property|rents?|renters|rental|mortgages?|home ?owners?|real estate|homelessness|homes)\b/i, categories: ["Houses in Australia"], looks: "a photo of houses", building: true },
   { subject: "Retail", words: /\b(retail(ers?)?|shoppers?|shopping|supermarkets?|Coles|Woolworths|Aldi|grocer(y|ies)|consumers?)\b/i, categories: ["Supermarket shelves", "Supermarkets in Australia"], looks: "a photo of a supermarket", building: true },
-  { subject: "Work", words: /\b(jobs?|workers?|workplace|unemployment|wages?|unions?|industrial action|employ(ers?|ees?|ment)|workforce|side hustles?|gig (economy|work|workers?)|second jobs?)\b/i, categories: ["Construction workers"], looks: "a photo of people at work" },
   // Not "gold", "copper", "uranium" or "resources" alone: "gold medal", a "copper" (police officer), Iran's uranium,
   // "human resources". Not "Vale" (the miner): it opens obituary headlines.
   { subject: "Mining", words: /\b(mining|miners?|mines?|iron ore|lithium|coal|BHP|Rio Tinto|Fortescue|critical minerals|minerals|rare earths?|nickel|bauxite|alumina|zinc|cobalt|graphite|manganese|vanadium|tungsten|(gold|copper|uranium) (mines?|miners?|projects?|producers?|output|deposits?|discover(y|ies)|explorers?|price|prices|takeover|exports?|demand|supply)|(mineral|ore) (resources?|reserves?|deposits?)|resource (estimate|upgrade|update)|MRE|(mineral|minerals|lithium|junior|resources) explorers?|smelters?|tailings|drill(ing)? results|resources (sector|industry|giant|boom|company|companies|stocks)|Codelco|Glencore|Newmont|Barrick|Anglo American|Northern Star|South32|Lynas|Iluka|IGO|Pilbara Minerals|Mineral Resources|Evolution Mining|Trafigura)\b/i, categories: ["Mining in Western Australia", "Gold mines in Western Australia", "Iron ore mines in Western Australia", "Mining in Australia", "Mines in Australia"], looks: "a photo of a mine or mining equipment", avoid: ["a close-up of a rock or mineral specimen", "a soil profile"] },
@@ -139,6 +138,9 @@ const TOPICS: Topic[] = [
   { subject: "Tourism", words: /\b(tourism|tourists?|travel(lers?)?|holidays?|cruise)\b/i, categories: ["Tourists"], looks: "a photo of tourists" },
 ];
 
+/** The sports above: their photos show the game itself, so they keep their place before a story's country. */
+const SPORTS = new Set(TOPICS.slice(0, TOPICS.findIndex((t) => t.subject === "Olympic Games") + 1).map((t) => t.subject));
+
 /** Politics: the parliament of the state the story is about, else Parliament House in Canberra. */
 const POLITICS = /\b(parliament|government|ministers?|premier(?! League)|MPs?|senate|senators?|legislation|legislative|bill|elections?|polls?|polling|voters?|vote|campaign|Labor|Liberals?|Coalition|Greens|One Nation|Nationals|Teals?|opposition|Prime Minister|PM|(?<!Francesca )Albanese|cabinet)\b/i;
 const FEDERAL = /\b(federal|Canberra|(?<!Francesca )Albanese|Prime Minister|PM|senate|senators?|Commonwealth)\b/i;
@@ -181,8 +183,14 @@ const LOCATED = String.raw`\b(in|at|near|across|over|off|outside) (the )?((north
 export function locatedIn(line: string, name: string): boolean {
   return new RegExp(`${LOCATED}${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(line);
 }
-/** Topics a violent story never shows: a classroom, hospital or shop beside a stabbing points at real people. */
-const NOT_FOR_VIOLENCE = new Set(["Education", "Health", "Retail"]);
+/**
+ * Topics hard news never shows: a classroom, hospital or shop beside a stabbing, a school blast or a strike on a
+ * clinic points at real people and real places (owner, 28 Nov 2026: a US children's hospital for medics killed in
+ * Gaza, a Brazilian classroom for a school-camp abuse story).
+ */
+const NOT_FOR_HARD_NEWS = new Set(["Education", "Health", "Retail"]);
+/** Deaths, attacks, war and abuse, besides `VIOLENT` crime words. */
+const HARD_NEWS = /\b(kills?|killed|dead|deaths?|died|dies|explosions?|blasts?|air ?strikes?|strikes? (on|kills?|hits?)|bombard(ed|ment)|shelling|war|abuse[ds]?|inappropriately|molest(ed|ation)?|grooming|drown(ed|ing)?)\b/i;
 /** A crime of violence shows its place, a court or its police vehicle (owner); a topic only when it has none of those. */
 const VIOLENT = /\b(stab(bed|bing|bings)?|shoot(ing|ings)?(?!\s+down?\b)|shot(?!\s+down?\b)|murder(ed|s)?|manslaughter|assault(ed)?|rape[ds]?|sexual|abduct(ed|ion)?|kidnap(ped|ping)?|terror(ism|ist)?|bomb(ing|s)?|siege|carjack(ing|ed)|violen(t|ce)|attack(ed|s)?|killed|killing)\b/i;
 const PARLIAMENT: Record<string, { subject: string; categories: string[] }> = {
@@ -236,6 +244,7 @@ const ABROAD: Record<string, { subject: string; categories: string[] }> = {
   Poland: { subject: "Poland", categories: ["Landscapes of Poland"] },
   Philippines: { subject: "Philippines", categories: ["Landscapes of the Philippines"] },
   "Papua New Guinea": { subject: "Port Moresby", categories: ["Port Moresby", "Landscapes of Papua New Guinea"] },
+  Afghanistan: { subject: "Kabul", categories: ["Skylines of Kabul", "Views of Kabul", "Landscapes of Afghanistan"] },
 };
 const abroadPool = (a: { subject: string; categories: string[] }): Pool => ({ ...a, looks: `a landscape or city photo of ${a.subject}`, avoid: NOT_AN_EVENT });
 
@@ -248,12 +257,15 @@ export function abroadOf(lines: string[]): string | null {
 /** Every foreign country the headlines name, the most named first (the Gaza Strip for Israel when they name Gaza). */
 export function abroadAll(lines: string[]): string[] {
   const count = (c: string) => lines.filter((l) => countriesIn(l).has(c)).length;
+  // "US military repelled drones at UK airbase": the country after "in", "at", "near"… is where it happened.
+  const after = new RegExp(`${LOCATED}((?:\\p{Lu}[\\p{L}'’.-]*\\s?){1,3})`, "giu");
+  const at = (c: string) => lines.filter((l) => [...l.matchAll(after)].some((m) => countriesIn(m.at(-1)!.trim()).has(c))).length;
   // Level counts: the one named first ("Iran says it has attacked US military posts").
   const words = lines.join(" | ").split(" ");
   const first = (c: string) => words.findIndex((_, i) => countriesIn(words.slice(0, i + 1).join(" ")).has(c));
   return [...countriesIn(lines.join(" | "))]
     .filter((c) => c !== "Australia" && c !== "New Zealand")
-    .sort((a, b) => count(b) - count(a) || first(a) - first(b))
+    .sort((a, b) => at(b) - at(a) || count(b) - count(a) || first(a) - first(b))
     .map((c) => (c === "Israel and Palestine" && lines.some((l) => /\bGaza\b/.test(l)) ? "Gaza" : c));
 }
 const parliamentPool = (p: { subject: string; categories: string[] }): Pool => ({ ...p, looks: "a photo of a parliament building" });
@@ -307,11 +319,15 @@ function politicsPool(story: Story, region: string | null): Pool | null {
   return house ? parliamentPool(house) : null;
 }
 
-/** A place's views: its skylines and landscapes; a town's own Commons category too (a country's holds anything). */
+/**
+ * A place's views: its skylines and landscapes; a town's own Commons category too (a country's holds anything). A
+ * place smaller than a country is checked only as a photo of it, not as a view: RAF Lakenheath's own photos are of
+ * its jets, and "a landscape or city photo" refused every one (owner, 28 Nov 2026).
+ */
 function placePool(e: Entity): Pool {
   const name = e.item.category ?? e.item.label;
-  const categories = isBroad(e) ? [`Skylines of ${name}`, `Landscapes of ${name}`, `Cityscapes of ${name}`] : [`Skylines of ${name}`, `Landscapes of ${name}`, name];
-  return { subject: e.item.label, categories, looks: `a landscape or city photo of ${e.item.label}`, avoid: NOT_AN_EVENT };
+  if (isBroad(e)) return { subject: e.item.label, categories: [`Skylines of ${name}`, `Landscapes of ${name}`, `Cityscapes of ${name}`], looks: `a landscape or city photo of ${e.item.label}`, avoid: NOT_AN_EVENT };
+  return { subject: e.item.label, categories: [`Skylines of ${name}`, `Landscapes of ${name}`, name], looks: `a photo of ${e.item.label}`, avoid: NOT_AN_EVENT };
 }
 
 /**
@@ -334,31 +350,46 @@ export function ladderPools(story: Story, entities: Entity[], crime: boolean): P
   const courtWords = medicalTrial(story) ? COURT_WORDS_NOT_TRIAL : COURT_WORDS;
   const court = region && COURTS[region] && (crime || lines.some((l) => courtWords.test(l))) ? courtPool(COURTS[region]!) : null;
   const violent = crime && (violentDeath(story) || lines.some((l) => VIOLENT.test(l)));
+  const hard = crime || violentDeath(story) || lines.some((l) => VIOLENT.test(l) || HARD_NEWS.test(l));
   const own = SECTION_TOPICS[story.section] ?? [];
   const topics = topicsOf(story)
-    .filter((t) => (!violent || !NOT_FOR_VIOLENCE.has(t.subject)) && !(abroad && AUSTRALIAN_ONLY.has(t.subject)))
+    .filter((t) => (!hard || !NOT_FOR_HARD_NEWS.has(t.subject)) && !(abroad && AUSTRALIAN_ONLY.has(t.subject)))
     .sort((a, b) => Number(own.includes(b.subject)) - Number(own.includes(a.subject)))
     .map(topicPool);
   // Its section's photos when no headline word names them: "Stranger than Heaven" names no console.
   const sectionTopic = own.length && !topics.some((t) => own.includes(t.subject)) ? TOPICS.find((t) => t.subject === own[0]) : undefined;
   const home = lines.some((l) => NATIONAL.test(l)) && !places.length ? "AU" : region;
+  const allTopics = [...(crime ? [] : topics), ...(sectionTopic && !crime ? [topicPool(sectionTopic)] : [])];
+  // A match is its sport wherever it is played: a cricket ground before London's skyline.
+  const sportFirst = abroad ? allTopics.filter((t) => SPORTS.has(t.subject)) : allTopics;
+  const topicPools = allTopics.filter((t) => !sportFirst.includes(t));
+  // Owner, 28 Nov 2026: a story abroad shows where it happened before its topic (Gaza, not a hospital; Afghanistan,
+  // not a classroom), then every country it names, the one it happened in first. An Australian story keeps its topic
+  // first: its housing or cricket says more than a view of Perth.
+  const countries = abroad ? abroadAll(lines).filter((c) => ABROAD[c]).map((c) => abroadPool(ABROAD[c]!)) : [];
+  // A parliament leads a Politics story; elsewhere its topic says more ("How much housing each state is set to build"
+  // showed Parliament House's plaque, 28 Nov 2026).
+  const leadPolitics = politics && (story.section === "politics" || !sportFirst.length) ? politics : null;
   const pools: Pool[] = [
-    ...(politics ? [politics] : []),
+    ...(leadPolitics ? [leadPolitics] : []),
     ...(court ? [court] : []),
-    ...(crime ? [] : topics),
-    ...(sectionTopic && !crime ? [topicPool(sectionTopic)] : []),
+    ...sportFirst,
+    ...(politics && !leadPolitics ? [politics] : []),
     ...places.filter((e) => !isBroad(e)).map(placePool),
     ...(crime && !violent ? topics : []),
     ...places.filter((e) => isBroad(e)).map(placePool),
+    ...countries,
+    ...topicPools,
     ...(home && HOME[home] ? [homePool(HOME[home]!)] : []),
     // Owner: a severe crime is never without a photo. Its topic only when it has no court, place or state.
     ...(violent ? topics : []),
     ...(crime ? [JUSTICE] : []),
   ];
-  // A story abroad ends with every country it names, the most named first: a live search can come back empty
-  // ("Bahrain"), and the Justice pool runs out when many crime stories abroad share it.
-  const countries = abroad ? abroadAll(lines) : pools.length ? [] : [abroadOf(lines)];
-  for (const country of countries) if (country && ABROAD[country]) pools.push(abroadPool(ABROAD[country]!));
+  // The Justice pool runs out when many crime stories abroad share it, and a live search can come back empty.
+  if (!abroad && !pools.length) {
+    const country = abroadOf(lines);
+    if (country && ABROAD[country]) pools.push(abroadPool(ABROAD[country]!));
+  }
   // Last of all, the section's own photos: "Scathing report slams toothless sanctions watchdog" names no topic or place.
   if (!crime) {
     for (const last of SECTION_LAST[story.section] ?? []) pools.push(topicPool(TOPICS.find((t) => t.subject === last)!));
