@@ -122,7 +122,35 @@ ${lines.join("\n")}
 </svg>`;
 }
 
+/**
+ * The "How this works" button's face: the masthead's engraved lines in close-set gold, fading
+ * at both ends so the label sits in clear space; stretched to whatever size the button is.
+ */
+function buttonSvg(): string {
+  const W = 240;
+  const H = 48;
+  const lines: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const points: string[] = [];
+    for (let x = 0; x <= W; x += 4) {
+      const y = 3 + i * 6 + 2.2 * Math.sin(x / 30 + i * 0.5) + 0.8 * Math.sin(x / 11 - i * 0.4);
+      points.push(`${x},${y.toFixed(1)}`);
+    }
+    lines.push(`<polyline points="${points.join(" ")}"/>`);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" preserveAspectRatio="none">
+<defs>
+<linearGradient id="ends" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="0.3" stop-color="#fff" stop-opacity="0.1"/><stop offset="0.7" stop-color="#fff" stop-opacity="0.1"/><stop offset="1" stop-color="#fff"/></linearGradient>
+<mask id="clear"><rect width="${W}" height="${H}" fill="url(#ends)"/></mask>
+</defs>
+<g mask="url(#clear)" fill="none" stroke="${GOLD}" stroke-opacity="0.45" stroke-width="1.2">
+${lines.join("\n")}
+</g>
+</svg>`;
+}
+
 await writeFile("assets/masthead-art.svg", mastheadSvg());
+await writeFile("assets/how-art.svg", buttonSvg());
 await writeFile("assets/smp-news-logo.svg", logoSvg());
 await writeFile("assets/favicon.svg", iconSvg());
 // For the web app manifest and phones' home screens, which want a PNG.
